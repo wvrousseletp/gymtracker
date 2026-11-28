@@ -343,55 +343,75 @@ struct ActiveWorkoutView: View {
     private func strengthSummaryControls(exercise: WatchActiveExercise, exIndex: Int, selectedSetIdx: Int) -> some View {
         let setWeight = exercise.weightForSet(selectedSetIdx)
         let setReps = exercise.repsForSet(selectedSetIdx)
+        let lastPerf = WatchDataCache.shared.getLastExercisePerformance(exerciseName: exercise.name)
 
-        return HStack(spacing: 6) {
-            // Weight Info Block (Tappable for Plate Calculator)
-            Button(action: {
-                showPlateCalculator = true
-                #if canImport(WatchKit)
-                hapticManager.play(.light)
-                #endif
-            }) {
+        return VStack(spacing: 3) {
+            HStack(spacing: 6) {
+                // Weight Info Block (Tappable for Plate Calculator)
+                Button(action: {
+                    showPlateCalculator = true
+                    #if canImport(WatchKit)
+                    hapticManager.play(.light)
+                    #endif
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "dumbbell.fill")
+                            .font(.system(size: 10))
+                            .foregroundColor(.orange)
+                        Text(String(format: "%.1f kg", setWeight))
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            .foregroundColor(crownFeedbackColor)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .scaleEffect(crownFeedbackScale)
+                            .animation(.spring(response: 0.2, dampingFraction: 0.5), value: crownFeedbackScale)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 6)
+                    .background(Color.white.opacity(0.07))
+                    .cornerRadius(10)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(Color.orange.opacity(0.28), lineWidth: 0.6)
+                    )
+                }
+                .buttonStyle(PlainButtonStyle())
+
+                // Reps / Time Info Block
                 HStack(spacing: 4) {
-                    Image(systemName: "dumbbell.fill")
+                    Image(systemName: exercise.measurementType == "time" ? "timer" : "arrow.3.trianglepath")
                         .font(.system(size: 10))
                         .foregroundColor(.orange)
-                    Text(String(format: "%.1f kg", setWeight))
+                    Text(exercise.measurementType == "time" ? "\(setReps)s" : "\(setReps) reps")
                         .font(.system(size: 13, weight: .heavy, design: .rounded))
-                        .foregroundColor(crownFeedbackColor)
+                        .foregroundColor(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                        .scaleEffect(crownFeedbackScale)
-                        .animation(.spring(response: 0.2, dampingFraction: 0.5), value: crownFeedbackScale)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
                 .padding(.horizontal, 6)
                 .background(Color.white.opacity(0.07))
                 .cornerRadius(10)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(Color.orange.opacity(0.28), lineWidth: 0.6)
-                )
             }
-            .buttonStyle(PlainButtonStyle())
 
-            // Reps / Time Info Block
-            HStack(spacing: 4) {
-                Image(systemName: exercise.measurementType == "time" ? "timer" : "arrow.3.trianglepath")
-                    .font(.system(size: 10))
-                    .foregroundColor(.orange)
-                Text(exercise.measurementType == "time" ? "\(setReps)s" : "\(setReps) reps")
-                    .font(.system(size: 13, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+            if let prev = lastPerf, exercise.measurementType != "time" {
+                let prevW = prev.weight.truncatingRemainder(dividingBy: 1) == 0
+                    ? String(format: "%.0f", prev.weight)
+                    : String(format: "%.1f", prev.weight)
+                let beatingPrev = setWeight > prev.weight || (setWeight == prev.weight && setReps > prev.reps)
+                HStack(spacing: 3) {
+                    Text("Última: \(prevW)kg × \(prev.reps)")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundColor(.gray)
+                    if beatingPrev {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.system(size: 9))
+                            .foregroundColor(.green)
+                    }
+                }
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-            .padding(.horizontal, 6)
-            .background(Color.white.opacity(0.07))
-            .cornerRadius(10)
         }
     }
 
@@ -1098,6 +1118,7 @@ struct ActiveWorkoutView: View {
                                 .cornerRadius(14)
                             }
                             .buttonStyle(PlainButtonStyle())
+                            .primaryDoubleTapShortcut()
                         }
 
                         // 4. Fine-tuning adjustments (below CONCLUIR SÉRIE, revealed on scroll)
@@ -1834,20 +1855,39 @@ struct ActiveWorkoutView: View {
 }
 import SwiftUI
 
+extension View {
+    @ViewBuilder
+    func primaryDoubleTapShortcut() -> some View {
+        if #available(watchOS 11.0, *) {
+            self.handGestureShortcut(.primaryAction)
+        } else {
+            self
+        }
+    }
+}
+
 struct WorkoutSummaryView: View {
     let activeWorkout: WatchActiveWorkoutState
     @StateObject var connectivityManager = WatchConnectivityManager.shared
     
-    // Calcula o peso total (tonelagem)
+    // Calcula o volume total usando o peso e reps reais de cada série concluída
     private var totalVolume: Double {
         var vol: Double = 0
-        for exercise in activeWorkout.exercises {
-            if !exercise.isCardio {
-                let completedSets = exercise.setsState.filter { $0 }.count
-                vol += exercise.weight * Double(exercise.reps) * Double(completedSets)
+        for exercise in activeWorkout.exercises where !exercise.isCardio {
+            for idx in 0..<exercise.setsState.count where exercise.setsState[idx] {
+                vol += exercise.weightForSet(idx) * Double(exercise.repsForSet(idx))
             }
         }
         return vol
+    }
+
+    private var previousVolume: Double? {
+        WatchDataCache.shared.getLastWorkoutVolume(routineName: activeWorkout.name)
+    }
+
+    private var volumeDeltaPercent: Int? {
+        guard let prev = previousVolume, prev > 0, totalVolume > 0 else { return nil }
+        return Int(round(((totalVolume - prev) / prev) * 100.0))
     }
     
     // Calcula as calorias estimadas (bem básico)
@@ -1868,13 +1908,13 @@ struct WorkoutSummaryView: View {
     
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 // Header
                 VStack(spacing: 4) {
                     Image(systemName: "trophy.fill")
-                        .font(.system(size: 32))
+                        .font(.system(size: 30))
                         .foregroundColor(.yellow)
-                        .padding(.top, 12)
+                        .padding(.top, 8)
                     
                     Text("TREINO CONCLUÍDO!")
                         .font(.system(size: 14, weight: .black, design: .rounded))
@@ -1883,8 +1923,37 @@ struct WorkoutSummaryView: View {
                     Text(activeWorkout.name)
                         .font(.system(size: 12, weight: .medium, design: .rounded))
                         .foregroundColor(.gray)
+
+                    if let delta = volumeDeltaPercent {
+                        let isUp = delta > 0
+                        let isSame = delta == 0
+                        let badgeColor: Color = isUp ? .green : (isSame ? .cyan : .orange)
+                        let badgeText = isUp
+                            ? "↑ +\(delta)% volume vs anterior"
+                            : (isSame ? "= Mesmo volume do anterior" : "↓ \(delta)% volume vs anterior")
+
+                        Text(badgeText)
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundColor(badgeColor)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(badgeColor.opacity(0.15))
+                            .cornerRadius(8)
+                            .padding(.top, 2)
+                    }
+
+                    if !connectivityManager.prExerciseNames.isEmpty {
+                        let prCount = connectivityManager.prExerciseNames.count
+                        Text("🏆 \(prCount) \(prCount == 1 ? "novo recorde!" : "novos recordes!")")
+                            .font(.system(size: 10, weight: .black, design: .rounded))
+                            .foregroundColor(.yellow)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.yellow.opacity(0.16))
+                            .cornerRadius(8)
+                    }
                 }
-                .padding(.bottom, 8)
+                .padding(.bottom, 4)
                 
                 // Stats Grid
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
@@ -1912,6 +1981,7 @@ struct WorkoutSummaryView: View {
                         .cornerRadius(22)
                 }
                 .buttonStyle(PlainButtonStyle())
+                .primaryDoubleTapShortcut()
                 .padding(.vertical, 8)
             }
             .padding(.horizontal, 4)

@@ -207,6 +207,65 @@ class WatchDataCache {
     func setLocalWorkout(_ isLocal: Bool) {
         scheduleWrite(key: "local_workout_is_local", value: isLocal)
     }
+
+    // MARK: - Last Performance & Volume History (for Watch progressive overload & summary comparison)
+
+    func recordCompletedWorkoutPerformance(_ workout: WatchActiveWorkoutState) {
+        var perfMap = (userDefaults.dictionary(forKey: "watch_last_exercise_perf") as? [String: [String: Double]]) ?? [:]
+        var totalVolume: Double = 0
+
+        for ex in workout.exercises where !ex.isCardio {
+            var bestWeight: Double = 0
+            var bestReps: Int = 0
+            var hadCompletedSet = false
+
+            for idx in 0..<ex.setsState.count where ex.setsState[idx] {
+                hadCompletedSet = true
+                let w = ex.weightForSet(idx)
+                let r = ex.repsForSet(idx)
+                totalVolume += w * Double(r)
+                if w > bestWeight || (w == bestWeight && r > bestReps) {
+                    bestWeight = w
+                    bestReps = r
+                }
+            }
+
+            if hadCompletedSet && (bestWeight > 0 || bestReps > 0) {
+                let key = ex.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                perfMap[key] = ["weight": bestWeight, "reps": Double(bestReps)]
+            }
+        }
+
+        userDefaults.set(perfMap, forKey: "watch_last_exercise_perf")
+
+        if totalVolume > 0 {
+            var volMap = (userDefaults.dictionary(forKey: "watch_last_workout_volume") as? [String: Double]) ?? [:]
+            let routineKey = workout.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            volMap[routineKey] = totalVolume
+            userDefaults.set(volMap, forKey: "watch_last_workout_volume")
+        }
+    }
+
+    func getLastExercisePerformance(exerciseName: String) -> (weight: Double, reps: Int)? {
+        let key = exerciseName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let perfMap = userDefaults.dictionary(forKey: "watch_last_exercise_perf") as? [String: [String: Double]],
+              let entry = perfMap[key],
+              let w = entry["weight"],
+              let r = entry["reps"],
+              (w > 0 || r > 0) else {
+            return nil
+        }
+        return (weight: w, reps: Int(r))
+    }
+
+    func getLastWorkoutVolume(routineName: String) -> Double? {
+        let key = routineName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let volMap = userDefaults.dictionary(forKey: "watch_last_workout_volume") as? [String: Double],
+              let vol = volMap[key], vol > 0 else {
+            return nil
+        }
+        return vol
+    }
     
     // MARK: - Private Methods
     

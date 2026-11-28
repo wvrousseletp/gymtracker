@@ -132,11 +132,18 @@ struct RestTimerView: View {
                     .padding(.bottom, -2)
 
                 // Contagem regressiva GIGANTE (premium)
-                Text("\(timeRemaining)")
-                    .font(.system(size: isLuminanceReduced ? 80 : 64, weight: .heavy, design: .rounded))
-                    .foregroundColor(isLuminanceReduced ? .gray : .white)
+                let formattedCountdown: String = {
+                    if timeRemaining >= 60 {
+                        return String(format: "%d:%02d", timeRemaining / 60, timeRemaining % 60)
+                    }
+                    return "\(timeRemaining)"
+                }()
+
+                Text(formattedCountdown)
+                    .font(.system(size: isLuminanceReduced ? 68 : 60, weight: .heavy, design: .rounded))
+                    .foregroundColor(isLuminanceReduced ? .white.opacity(0.85) : .white)
                     .tracking(-2.0)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.65)
                     .lineLimit(1)
                     .shadow(color: .black.opacity(0.5), radius: 2, x: 0, y: 2)
 
@@ -204,7 +211,7 @@ struct RestTimerView: View {
                     .padding(.horizontal, 12)
                     .padding(.bottom, 6)
                     
-                    // Botão de Pular grande e chamativo
+                    // Botão de Pular grande e chamativo (com suporte a Double Tap no Watch Series 9+/Ultra 2+)
                     Button(action: {
                         connectivityManager.skipRest()
                     }) {
@@ -217,9 +224,32 @@ struct RestTimerView: View {
                             .cornerRadius(19)
                     }
                     .buttonStyle(PlainButtonStyle())
+                    .primaryDoubleTapShortcut()
                     .padding(.horizontal, 12)
                     .padding(.bottom, 4)
                 } else {
+                    // Always-On wrist-down preview: next exercise + set + load at a glance
+                    VStack(spacing: 3) {
+                        Text(restTimer.nextExerciseName)
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundColor(.white.opacity(0.75))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+
+                        if let reps = restTimer.nextTargetReps, let weight = restTimer.nextTargetWeight, weight > 0 {
+                            let weightStr = weight.truncatingRemainder(dividingBy: 1) == 0 ? String(format: "%.0f", weight) : String(format: "%.1f", weight)
+                            Text("S\(restTimer.nextSetNum) • \(weightStr)kg × \(reps)")
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .foregroundColor(themeColor.opacity(0.85))
+                                .lineLimit(1)
+                        } else {
+                            Text("Próxima: Série \(restTimer.nextSetNum)")
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .foregroundColor(themeColor.opacity(0.85))
+                        }
+                    }
+                    .padding(.top, 6)
+                    .padding(.horizontal, 10)
                     Spacer()
                 }
             }

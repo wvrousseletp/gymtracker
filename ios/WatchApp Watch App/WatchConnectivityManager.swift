@@ -123,6 +123,20 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
                 handleIncomingData(context)
             }
             syncOfflineWorkouts()
+            syncPendingWidgetWaterIfNeeded()
+        }
+    }
+
+    func syncPendingWidgetWaterIfNeeded() {
+        let shared = UserDefaults(suiteName: "group.com.vicente.losmooscles") ?? UserDefaults.standard
+        guard shared.bool(forKey: "watch_widget_water_pending_sync") else { return }
+        let widgetWater = shared.integer(forKey: "waterIntakeCurrent")
+        shared.set(false, forKey: "watch_widget_water_pending_sync")
+        if widgetWater > 0 {
+            DispatchQueue.main.async {
+                self.waterIntakeCurrent = widgetWater
+                self.updateWaterIntake(newAmountMl: widgetWater)
+            }
         }
     }
 
@@ -857,6 +871,9 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     func completeWorkout(rpe: Int, notes: String) {
+        if let active = activeWorkout {
+            cache.recordCompletedWorkoutPerformance(active)
+        }
         if isLocalWorkout {
             completeLocalWorkout(rpe: rpe, notes: notes)
         } else {

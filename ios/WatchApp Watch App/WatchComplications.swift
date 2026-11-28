@@ -1,5 +1,6 @@
 import WidgetKit
 import SwiftUI
+import AppIntents
 
 // MARK: - Shared Widget Data Loader
 
@@ -566,6 +567,35 @@ struct CornerWaterComplicationView: View {
     }
 }
 
+@available(watchOS 10.0, *)
+struct AddWater250Intent: AppIntent {
+    static var title: LocalizedStringResource = "Adicionar 250ml de água"
+    static var description = IntentDescription("Adiciona um copo de 250ml ao consumo diário de água.")
+
+    func perform() async throws -> some IntentResult {
+        let shared = UserDefaults(suiteName: WatchWidgetDataLoader.suiteName) ?? UserDefaults.standard
+        let todayStr = WatchWidgetDataLoader.todayDateString()
+        let savedDate = shared.string(forKey: "cached_water_date") ?? ""
+
+        var current = 0
+        if savedDate.isEmpty || savedDate == todayStr {
+            current = shared.integer(forKey: "waterIntakeCurrent")
+            if current == 0 {
+                current = shared.integer(forKey: "cached_water_intake")
+            }
+        }
+
+        let updated = current + 250
+        shared.set(updated, forKey: "waterIntakeCurrent")
+        shared.set(updated, forKey: "cached_water_intake")
+        shared.set(todayStr, forKey: "cached_water_date")
+        shared.set(true, forKey: "watch_widget_water_pending_sync")
+
+        WidgetCenter.shared.reloadTimelines(ofKind: "WatchWaterComplication")
+        return .result()
+    }
+}
+
 struct RectangularWaterComplicationView: View {
     let entry: WaterComplicationEntry
 
@@ -576,16 +606,29 @@ struct RectangularWaterComplicationView: View {
                 Image(systemName: entry.isGoalMet ? "checkmark.circle.fill" : "drop.fill")
                     .foregroundColor(accent)
                     .font(.system(size: 11, weight: .bold))
-                Text("Hidratação")
+                Text("Água")
                     .font(.system(size: 12, weight: .bold))
                 Spacer()
-                Text("\(entry.percentInt)%")
-                    .font(.system(size: 10, weight: .black, design: .rounded))
-                    .foregroundColor(accent)
+                if #available(watchOS 10.0, *) {
+                    Button(intent: AddWater250Intent()) {
+                        Text("+250ml")
+                            .font(.system(size: 9, weight: .black, design: .rounded))
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(accent)
+                            .cornerRadius(8)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text("\(entry.percentInt)%")
+                        .font(.system(size: 10, weight: .black, design: .rounded))
+                        .foregroundColor(accent)
+                }
             }
 
-            Text("\(WatchWidgetDataLoader.formatWater(entry.current)) de \(WatchWidgetDataLoader.formatWater(entry.target))")
-                .font(.system(size: 11, weight: .medium))
+            Text("\(WatchWidgetDataLoader.formatWater(entry.current)) / \(WatchWidgetDataLoader.formatWater(entry.target)) (\(entry.percentInt)%)")
+                .font(.system(size: 10, weight: .medium, design: .rounded))
                 .foregroundColor(.white.opacity(0.85))
                 .lineLimit(1)
 
