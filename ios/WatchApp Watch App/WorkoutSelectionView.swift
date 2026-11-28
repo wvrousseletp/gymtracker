@@ -362,18 +362,72 @@ struct WorkoutSelectionView: View {
 
     @ViewBuilder
     private var todayPlannedSection: some View {
-        Section(header: 
+        let completedToday = connectivityManager.streak.completedTodayRoutines
+        let rotatedToNextAfterCompletion = !completedToday.isEmpty && !todayPlannedItems.contains(where: { completedToday.contains($0.title) })
+
+        Section(header:
             HStack(spacing: 4) {
-                Image(systemName: "calendar")
+                Image(systemName: rotatedToNextAfterCompletion ? "checkmark.seal.fill" : "calendar")
                     .font(.system(size: 8, weight: .bold))
-                Text("TREINOS DE HOJE")
+                Text(rotatedToNextAfterCompletion ? "TREINO DE HOJE" : "TREINOS DE HOJE")
                     .font(.system(size: 8, weight: .bold, design: .rounded))
             }
             .foregroundColor(.green)
         ) {
-            if !todayPlannedItems.isEmpty {
+            if rotatedToNextAfterCompletion {
+                let doneName = completedToday.first ?? "Treino concluído"
+                let nextItem = todayPlannedItems.first
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(.green)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Concluído hoje!")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.green)
+                            Text(doneName)
+                                .font(.system(size: 13, weight: .heavy))
+                                .foregroundColor(.white)
+                                .lineLimit(2)
+                        }
+                    }
+
+                    if let next = nextItem {
+                        HStack(spacing: 4) {
+                            Text("Próximo: \(next.title)")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(.gray)
+                                .lineLimit(1)
+                            Spacer()
+                            if let routineId = next.routineId {
+                                Button(action: {
+                                    connectivityManager.startWorkout(routineId: routineId)
+                                }) {
+                                    Text("Fazer")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color.white.opacity(0.14))
+                                        .cornerRadius(8)
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
+                        }
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.green.opacity(0.14))
+                .cornerRadius(14)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(Color.green.opacity(0.4), lineWidth: 1)
+                )
+            } else if !todayPlannedItems.isEmpty {
                 ForEach(todayPlannedItems) { item in
-                    let isCompleted = connectivityManager.streak.completedTodayRoutines.contains(item.title)
+                    let isCompleted = completedToday.contains(item.title)
                     PlannedItemRow(
                         item: item,
                         isCompleted: isCompleted,

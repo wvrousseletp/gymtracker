@@ -127,6 +127,16 @@ private enum WatchWidgetDataLoader {
             }
         }
 
+        if isCompletedToday, let completedName = resolvedStreak?.completedTodayRoutines.first, !completedName.isEmpty {
+            return TodayPlanSummary(
+                primaryName: completedName,
+                exerciseCount: resolvedItems.first?.count ?? 0,
+                extraRoutinesCount: 0,
+                hasPlannedWorkout: true,
+                isCompletedToday: true
+            )
+        }
+
         guard let first = resolvedItems.first else {
             return TodayPlanSummary(
                 primaryName: "Dia de descanso",
