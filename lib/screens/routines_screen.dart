@@ -2544,6 +2544,7 @@ class LibraryTab extends StatefulWidget {
 
 class _LibraryTabState extends State<LibraryTab> {
   String _selectedMuscleFilter = "todos";
+  String _libraryStatusFilter = "todos"; // todos | com_pr | nunca_feitos
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = "";
 
@@ -2589,7 +2590,10 @@ class _LibraryTabState extends State<LibraryTab> {
     final filteredExs = library.where((e) {
       final matchesMuscle = _selectedMuscleFilter == "todos" || e.muscle == _selectedMuscleFilter;
       final matchesSearch = query.isEmpty || e.name.toLowerCase().contains(query);
-      return matchesMuscle && matchesSearch;
+      final matchesStatus = _libraryStatusFilter == "todos" ||
+          (_libraryStatusFilter == "com_pr" && (exercisePR[e.name] ?? 0) > 0) ||
+          (_libraryStatusFilter == "nunca_feitos" && (exerciseFrequency[e.name] ?? 0) == 0);
+      return matchesMuscle && matchesSearch && matchesStatus;
     }).toList();
 
     // Organizar biblioteca: primeiro os mais treinados, depois ordem alfabética
@@ -2714,6 +2718,50 @@ class _LibraryTabState extends State<LibraryTab> {
                   ),
                 );
               },
+            ),
+          ),
+
+          // Filtro rápido: Todos / Com Recorde / Nunca feitos
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Row(
+              children: [
+                for (final opt in const [
+                  ('todos', 'Todos'),
+                  ('com_pr', '🏆 Com Recorde'),
+                  ('nunca_feitos', 'Nunca feitos'),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: GestureDetector(
+                      onTap: () => setState(() => _libraryStatusFilter = opt.$1),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _libraryStatusFilter == opt.$1
+                              ? widget.accentColor.withOpacity(0.18)
+                              : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.04),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: _libraryStatusFilter == opt.$1
+                                ? widget.accentColor.withOpacity(0.6)
+                                : Colors.transparent,
+                          ),
+                        ),
+                        child: Text(
+                          opt.$2,
+                          style: TextStyle(
+                            color: _libraryStatusFilter == opt.$1
+                                ? widget.accentColor
+                                : (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
 

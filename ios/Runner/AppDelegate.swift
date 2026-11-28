@@ -422,6 +422,12 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         if let todayRoutineExercises = args["todayRoutineExercises"] as? [String] {
           sharedDefaults?.set(todayRoutineExercises, forKey: "todayRoutineExercises")
         }
+        if let todayRoutineCompleted = args["todayRoutineCompleted"] as? Bool {
+          sharedDefaults?.set(todayRoutineCompleted, forKey: "todayRoutineCompleted")
+        }
+        if let todayRoutineDate = args["todayRoutineDate"] as? String {
+          sharedDefaults?.set(todayRoutineDate, forKey: "todayRoutineDate")
+        }
         if let waterIntakeCurrent = args["waterIntakeCurrent"] as? Int {
           sharedDefaults?.set(waterIntakeCurrent, forKey: "waterIntakeCurrent")
         }

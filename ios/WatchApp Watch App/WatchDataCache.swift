@@ -266,6 +266,26 @@ class WatchDataCache {
         }
         return vol
     }
+
+    func seedExercisePerformanceFromRoutines(_ routines: [WatchRoutine], library: [WatchLibraryExercise]) {
+        var perfMap = (userDefaults.dictionary(forKey: "watch_last_exercise_perf") as? [String: [String: Double]]) ?? [:]
+        var changed = false
+        let libById = Dictionary(uniqueKeysWithValues: library.map { ($0.id, $0) })
+
+        for routine in routines {
+            for ex in routine.exercises {
+                let resolvedName = libById[ex.exerciseId]?.name ?? ex.exerciseName ?? ""
+                let key = resolvedName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard !key.isEmpty, perfMap[key] == nil, (ex.weight > 0 || ex.reps > 0) else { continue }
+                perfMap[key] = ["weight": ex.weight, "reps": Double(ex.reps)]
+                changed = true
+            }
+        }
+
+        if changed {
+            userDefaults.set(perfMap, forKey: "watch_last_exercise_perf")
+        }
+    }
     
     // MARK: - Private Methods
     

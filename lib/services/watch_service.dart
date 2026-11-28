@@ -709,13 +709,20 @@ class WatchService {
       if (state == null) return;
 
       final todayRoutines = _getTodayRoutines(state.settings, state.planner, state.routines, state.streak, state.continuousBlocks);
+      final completedToday = state.streak.completedTodayRoutines;
+      final isContinuousDoneToday =
+          state.settings.organizationMode == OrganizationMode.continuousList &&
+          completedToday.isNotEmpty;
 
-      final String todayRoutineName = todayRoutines.isNotEmpty
-          ? todayRoutines.first.name
-          : "Nenhum treino planejado";
-      final int todayRoutineExerciseCount =
-          todayRoutines.isNotEmpty ? todayRoutines.first.exercises.length : 0;
-      final List<String> todayRoutineExercises = todayRoutines.isNotEmpty
+      final String todayRoutineName = isContinuousDoneToday
+          ? completedToday.first
+          : (todayRoutines.isNotEmpty
+              ? todayRoutines.first.name
+              : "Nenhum treino planejado");
+      final int todayRoutineExerciseCount = isContinuousDoneToday
+          ? 0
+          : (todayRoutines.isNotEmpty ? todayRoutines.first.exercises.length : 0);
+      final List<String> todayRoutineExercises = (!isContinuousDoneToday && todayRoutines.isNotEmpty)
           ? todayRoutines.first.exercises.map<String>((e) {
               final libEx = state.library.firstWhere(
                 (l) => l.id == e.exerciseId,
@@ -740,6 +747,9 @@ class WatchService {
         'todayRoutineName': todayRoutineName,
         'todayRoutineExerciseCount': todayRoutineExerciseCount,
         'todayRoutineExercises': todayRoutineExercises,
+        'todayRoutineCompleted': isContinuousDoneToday ||
+            (todayRoutines.isNotEmpty && completedToday.contains(todayRoutines.first.name)),
+        'todayRoutineDate': todayStr,
         'waterIntakeCurrent': waterIntakeCurrent,
         'waterIntakeTarget': waterIntakeTarget,
         'waterIntakeDate': todayStr,

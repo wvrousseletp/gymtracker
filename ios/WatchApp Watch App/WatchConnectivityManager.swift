@@ -211,6 +211,7 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
                     let routines = try JSONDecoder().decode([WatchRoutine].self, from: jsonData)
                     self.routines = routines
                     self.cache.setRoutines(routines)
+                    self.cache.seedExercisePerformanceFromRoutines(routines, library: self.library)
                     self.cloudBackup.syncToCloud()
                     updatedRoutinesOrPlanner = true
                 } catch {

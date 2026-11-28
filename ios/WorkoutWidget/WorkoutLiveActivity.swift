@@ -197,19 +197,43 @@ struct LockScreenWidgetView: View {
                     
                     #if compiler(>=5.9)
                     if #available(iOS 17.0, *) {
-                        Button(intent: SkipRestIntent()) {
-                            HStack(spacing: 3) {
-                                Image(systemName: "forward.fill")
-                                Text("Pular")
+                        HStack(spacing: 4) {
+                            Button(intent: AdjustRestIntent(deltaSeconds: -15)) {
+                                Text("-15s")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 6)
+                                    .background(Color.white.opacity(0.14))
+                                    .cornerRadius(10)
                             }
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(accent.opacity(0.35))
-                            .cornerRadius(12)
+                            .buttonStyle(.plain)
+
+                            Button(intent: AdjustRestIntent(deltaSeconds: 15)) {
+                                Text("+15s")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 6)
+                                    .background(accent.opacity(0.28))
+                                    .cornerRadius(10)
+                            }
+                            .buttonStyle(.plain)
+
+                            Button(intent: SkipRestIntent()) {
+                                HStack(spacing: 2) {
+                                    Image(systemName: "forward.fill")
+                                    Text("Pular")
+                                }
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 6)
+                                .background(accent.opacity(0.45))
+                                .cornerRadius(10)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     } else {
                         Link(destination: URL(string: "losmooscles://skipRest")!) {
                             HStack(spacing: 3) {

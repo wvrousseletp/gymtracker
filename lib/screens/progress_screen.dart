@@ -322,6 +322,69 @@ class _HistoryTabState extends State<HistoryTab> {
               ],
             ),
           ),
+          if (rawHistory.isNotEmpty)
+            Builder(builder: (context) {
+              final now = DateTime.now();
+              final monthLogs = rawHistory.where((log) {
+                if (log.isRestDayLog) return false;
+                final dt = DateTime.tryParse(log.date)?.toLocal();
+                return dt != null && dt.year == now.year && dt.month == now.month;
+              }).toList();
+              if (monthLogs.isEmpty) return const SizedBox.shrink();
+
+              double monthVolume = 0;
+              int monthMinutes = 0;
+              for (final log in monthLogs) {
+                monthMinutes += log.duration;
+                for (final ex in log.exercises) {
+                  if (ex.completedSets > 0 && ex.weight > 0 && ex.reps > 0) {
+                    monthVolume += ex.weight * ex.reps * ex.completedSets;
+                  }
+                }
+              }
+              final volLabel = monthVolume >= 1000
+                  ? "${(monthVolume / 1000).toStringAsFixed(1)}t"
+                  : "${monthVolume.toStringAsFixed(0)}kg";
+              final hoursLabel = monthMinutes >= 60
+                  ? "${(monthMinutes / 60).toStringAsFixed(1)}h"
+                  : "${monthMinutes}m";
+
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: GlassCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  borderColor: widget.accentColor.withOpacity(0.22),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      Column(
+                        children: [
+                          Text("ESTE MÊS", style: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF8E8E93), fontSize: 9, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 2),
+                          Text("${monthLogs.length} treinos", style: TextStyle(color: isDark ? Colors.white : const Color(0xFF1C1C1E), fontSize: 13, fontWeight: FontWeight.w900)),
+                        ],
+                      ),
+                      Container(width: 1, height: 24, color: (isDark ? Colors.white : Colors.black).withOpacity(0.08)),
+                      Column(
+                        children: [
+                          Text("VOLUME", style: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF8E8E93), fontSize: 9, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 2),
+                          Text(volLabel, style: TextStyle(color: widget.accentColor, fontSize: 13, fontWeight: FontWeight.w900)),
+                        ],
+                      ),
+                      Container(width: 1, height: 24, color: (isDark ? Colors.white : Colors.black).withOpacity(0.08)),
+                      Column(
+                        children: [
+                          Text("TEMPO", style: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF8E8E93), fontSize: 9, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 2),
+                          Text(hoursLabel, style: TextStyle(color: isDark ? Colors.white : const Color(0xFF1C1C1E), fontSize: 13, fontWeight: FontWeight.w900)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
           if (!_isCalendarView && rawHistory.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -2239,6 +2302,7 @@ class _MedidasTabState extends State<MedidasTab> {
               itemCount: measurements.length,
               itemBuilder: (context, index) {
                 final m = measurements[index];
+                final prevM = index + 1 < measurements.length ? measurements[index + 1] : null;
                 return Container(
                   margin: const EdgeInsets.only(bottom: 12),
                   child: GlassCard(
@@ -2280,24 +2344,24 @@ class _MedidasTabState extends State<MedidasTab> {
                         ),
                         const SizedBox(height: 8),
 
-                        // Grade de Medidas
+                        // Grade de Medidas com comparativo automático
                         GridView.count(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
                           crossAxisCount: 3,
-                          childAspectRatio: 2.2,
+                          childAspectRatio: 1.9,
                           children: [
-                            _buildMeasurementCell("Peso", "${m.peso} kg"),
-                            _buildMeasurementCell("Gordura", "${m.gordura}%"),
-                            _buildMeasurementCell("Pescoço", "${m.pescoco} cm"),
-                            _buildMeasurementCell("Ombros", "${m.ombros} cm"),
-                            _buildMeasurementCell("Peito", "${m.peito} cm"),
-                            _buildMeasurementCell("Cintura", "${m.cintura} cm"),
-                            _buildMeasurementCell("Abdômen", "${m.abdomen} cm"),
-                            _buildMeasurementCell("Quadril", "${m.quadril} cm"),
-                            _buildMeasurementCell("Braço Dir/Esq", "${m.bracoDir}/${m.bracoEsq} cm"),
-                            _buildMeasurementCell("Coxa Dir/Esq", "${m.coxaDir}/${m.coxaEsq} cm"),
-                            _buildMeasurementCell("Pant. Dir/Esq", "${m.panturrilhaDir}/${m.panturrilhaEsq} cm"),
+                            _buildMeasurementCell("Peso", "${m.peso} kg", delta: _computeDelta(m.peso, prevM?.peso, "kg")),
+                            _buildMeasurementCell("Gordura", "${m.gordura}%", delta: _computeDelta(m.gordura, prevM?.gordura, "%"), lowerIsBetter: true),
+                            _buildMeasurementCell("Pescoço", "${m.pescoco} cm", delta: _computeDelta(m.pescoco, prevM?.pescoco, "cm")),
+                            _buildMeasurementCell("Ombros", "${m.ombros} cm", delta: _computeDelta(m.ombros, prevM?.ombros, "cm")),
+                            _buildMeasurementCell("Peito", "${m.peito} cm", delta: _computeDelta(m.peito, prevM?.peito, "cm")),
+                            _buildMeasurementCell("Cintura", "${m.cintura} cm", delta: _computeDelta(m.cintura, prevM?.cintura, "cm"), lowerIsBetter: true),
+                            _buildMeasurementCell("Abdômen", "${m.abdomen} cm", delta: _computeDelta(m.abdomen, prevM?.abdomen, "cm"), lowerIsBetter: true),
+                            _buildMeasurementCell("Quadril", "${m.quadril} cm", delta: _computeDelta(m.quadril, prevM?.quadril, "cm")),
+                            _buildMeasurementCell("Braço Dir/Esq", "${m.bracoDir}/${m.bracoEsq} cm", delta: _computeDelta(m.bracoDir, prevM?.bracoDir, "cm")),
+                            _buildMeasurementCell("Coxa Dir/Esq", "${m.coxaDir}/${m.coxaEsq} cm", delta: _computeDelta(m.coxaDir, prevM?.coxaDir, "cm")),
+                            _buildMeasurementCell("Pant. Dir/Esq", "${m.panturrilhaDir}/${m.panturrilhaEsq} cm", delta: _computeDelta(m.panturrilhaDir, prevM?.panturrilhaDir, "cm")),
                           ],
                         ),
                       ],
@@ -2309,14 +2373,42 @@ class _MedidasTabState extends State<MedidasTab> {
     );
   }
 
-  Widget _buildMeasurementCell(String label, String val) {
+  double? _computeDelta(Object? currVal, Object? prevVal, String unit) {
+    if (currVal == null || prevVal == null) return null;
+    final c = double.tryParse(currVal.toString().replaceAll(',', '.'));
+    final p = double.tryParse(prevVal.toString().replaceAll(',', '.'));
+    if (c == null || p == null || c == 0 || p == 0) return null;
+    final diff = c - p;
+    if (diff.abs() < 0.05) return null;
+    return diff;
+  }
+
+  Widget _buildMeasurementCell(String label, String val, {double? delta, bool lowerIsBetter = false}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    Color? deltaColor;
+    String? deltaText;
+    if (delta != null) {
+      final isPositive = delta > 0;
+      final isGood = lowerIsBetter ? !isPositive : isPositive;
+      deltaColor = isGood
+          ? (isDark ? Colors.greenAccent : const Color(0xFF1E8E3E))
+          : Colors.orangeAccent;
+      final sign = isPositive ? "+" : "";
+      deltaText = "$sign${delta.toStringAsFixed(1)}";
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(label, style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : const Color(0xFF8E8E93)), fontSize: 9, fontWeight: FontWeight.bold)),
+        Text(label, style: TextStyle(color: (isDark ? Colors.white38 : const Color(0xFF8E8E93)), fontSize: 9, fontWeight: FontWeight.bold)),
         const SizedBox(height: 1),
-        Text(val, style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)), fontSize: 11, fontWeight: FontWeight.bold)),
+        Text(val, style: TextStyle(color: (isDark ? Colors.white : const Color(0xFF1C1C1E)), fontSize: 11, fontWeight: FontWeight.bold)),
+        if (deltaText != null)
+          Text(
+            deltaText,
+            style: TextStyle(color: deltaColor, fontSize: 9, fontWeight: FontWeight.w800),
+          ),
       ],
     );
   }

@@ -9,26 +9,35 @@ struct TodayRoutineEntry: TimelineEntry {
     let routineName: String
     let exerciseCount: Int
     let exercises: [String]
+    let isCompletedToday: Bool
 }
 
 struct TodayRoutineProvider: TimelineProvider {
     func placeholder(in context: Context) -> TodayRoutineEntry {
-        TodayRoutineEntry(date: Date(), routineName: "Peito e Tríceps", exerciseCount: 5, exercises: ["Supino Reto", "Tríceps Pulley", "Crucifixo Inclinado"])
+        TodayRoutineEntry(date: Date(), routineName: "Peito e Tríceps", exerciseCount: 5, exercises: ["Supino Reto", "Tríceps Pulley", "Crucifixo Inclinado"], isCompletedToday: false)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (TodayRoutineEntry) -> ()) {
-        let entry = TodayRoutineEntry(date: Date(), routineName: "Peito e Tríceps", exerciseCount: 5, exercises: ["Supino Reto", "Tríceps Pulley", "Crucifixo Inclinado"])
+        let entry = TodayRoutineEntry(date: Date(), routineName: "Peito e Tríceps", exerciseCount: 5, exercises: ["Supino Reto", "Tríceps Pulley", "Crucifixo Inclinado"], isCompletedToday: false)
         completion(entry)
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodayRoutineEntry>) -> ()) {
         let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        let todayStr = formatter.string(from: Date())
+
         let routineName = sharedDefaults?.string(forKey: "todayRoutineName") ?? "Nenhum treino planejado"
         let count = sharedDefaults?.integer(forKey: "todayRoutineExerciseCount") ?? 0
         let exercises = sharedDefaults?.stringArray(forKey: "todayRoutineExercises") ?? []
-        
-        let entry = TodayRoutineEntry(date: Date(), routineName: routineName, exerciseCount: count, exercises: exercises)
-        let timeline = Timeline(entries: [entry], policy: .atEnd)
+        let savedDate = sharedDefaults?.string(forKey: "todayRoutineDate") ?? ""
+        let isCompletedToday = (savedDate == todayStr) && (sharedDefaults?.bool(forKey: "todayRoutineCompleted") ?? false)
+
+        let entry = TodayRoutineEntry(date: Date(), routineName: routineName, exerciseCount: count, exercises: exercises, isCompletedToday: isCompletedToday)
+        let startOfToday = Calendar.current.startOfDay(for: Date())
+        let nextMidnight = Calendar.current.date(byAdding: .day, value: 1, to: startOfToday) ?? Date().addingTimeInterval(3600)
+        let timeline = Timeline(entries: [entry], policy: .after(nextMidnight))
         completion(timeline)
     }
 }
@@ -38,62 +47,75 @@ struct TodayRoutineWidgetView: View {
     var entry: TodayRoutineProvider.Entry
 
     var body: some View {
+        let accent: Color = entry.isCompletedToday ? .green : .orange
         switch family {
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
-                    Image(systemName: "figure.walk")
+                    Image(systemName: entry.isCompletedToday ? "checkmark.seal.fill" : "figure.strengthtraining.traditional")
                         .font(.system(size: 10))
-                        .foregroundColor(.orange)
-                    Text("HOJE")
+                        .foregroundColor(accent)
+                    Text(entry.isCompletedToday ? "FEITO HOJE" : "HOJE")
                         .font(.system(size: 8, weight: .bold))
-                        .foregroundColor(.orange)
+                        .foregroundColor(accent)
                 }
                 Text(entry.routineName)
                     .font(.system(size: 12, weight: .black))
                     .lineLimit(1)
-                Text("\(entry.exerciseCount) Exercícios")
+                Text(entry.isCompletedToday ? "Treino concluído ✓" : "\(entry.exerciseCount) Exercícios")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(entry.isCompletedToday ? .green : .secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case .accessoryInline:
-            Text("Treino: \(entry.routineName)")
+            Text(entry.isCompletedToday ? "✅ Feito: \(entry.routineName)" : "Treino: \(entry.routineName)")
         case .accessoryCircular:
-            Gauge(value: entry.exerciseCount > 0 ? 0.5 : 0.0) {
-                Image(systemName: "figure.walk")
-                    .foregroundColor(.orange)
+            Gauge(value: entry.isCompletedToday ? 1.0 : (entry.exerciseCount > 0 ? 0.5 : 0.0)) {
+                Image(systemName: entry.isCompletedToday ? "checkmark" : "figure.strengthtraining.traditional")
+                    .foregroundColor(accent)
             } currentValueLabel: {
-                Text("\(entry.exerciseCount)")
+                Text(entry.isCompletedToday ? "✓" : "\(entry.exerciseCount)")
                     .font(.system(size: 10, weight: .bold))
             }
             .gaugeStyle(.accessoryCircular)
+            .tint(accent)
         #if os(watchOS)
         case .accessoryCorner:
-            Image(systemName: "figure.walk")
-                .foregroundColor(.orange)
+            Image(systemName: entry.isCompletedToday ? "checkmark.seal.fill" : "figure.strengthtraining.traditional")
+                .foregroundColor(accent)
                 .widgetLabel {
-                    Text(entry.routineName)
+                    Text(entry.isCompletedToday ? "Feito!" : entry.routineName)
                 }
         #endif
         default:
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Image(systemName: "calendar")
+                    Image(systemName: entry.isCompletedToday ? "checkmark.seal.fill" : "calendar")
                         .font(.system(size: 11))
-                        .foregroundColor(.orange)
-                    Text("TREINO DE HOJE")
+                        .foregroundColor(accent)
+                    Text(entry.isCompletedToday ? "CONCLUÍDO HOJE" : "TREINO DE HOJE")
                         .font(.system(size: 8, weight: .black))
-                        .foregroundColor(.orange.opacity(0.8))
+                        .foregroundColor(accent.opacity(0.9))
                     Spacer()
                 }
                 
                 Text(entry.routineName)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
                 
-                if entry.exerciseCount > 0 {
+                if entry.isCompletedToday {
+                    Spacer()
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundColor(.green)
+                        Text("Treino do dia feito!")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.green)
+                    }
+                    Spacer()
+                } else if entry.exerciseCount > 0 {
                     Text("\(entry.exerciseCount) Exercícios")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundColor(.orange)
@@ -173,19 +195,28 @@ struct WaterIntakeProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<WaterIntakeEntry>) -> ()) {
         let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
         let standardDefaults = UserDefaults.standard
-        
-        // 1. Try reading current water intake from App Group
-        var current = sharedDefaults?.integer(forKey: "waterIntakeCurrent") ?? 0
-        if current == 0 {
-            current = sharedDefaults?.integer(forKey: "cached_water_intake") ?? 0
-        }
-        
-        // 2. Fallback to Standard Local defaults (crucial on watchOS if app groups are restricted/delayed)
-        if current == 0 {
-            current = standardDefaults.integer(forKey: "waterIntakeCurrent")
-        }
-        if current == 0 {
-            current = standardDefaults.integer(forKey: "cached_water_intake")
+
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        let todayStr = formatter.string(from: Date())
+        let savedDate = sharedDefaults?.string(forKey: "waterIntakeDate")
+            ?? sharedDefaults?.string(forKey: "cached_water_date")
+            ?? standardDefaults.string(forKey: "waterIntakeDate")
+            ?? ""
+
+        // 1. Try reading current water intake (reset to 0 automatically after midnight)
+        var current = 0
+        if savedDate.isEmpty || savedDate == todayStr {
+            current = sharedDefaults?.integer(forKey: "waterIntakeCurrent") ?? 0
+            if current == 0 {
+                current = sharedDefaults?.integer(forKey: "cached_water_intake") ?? 0
+            }
+            if current == 0 {
+                current = standardDefaults.integer(forKey: "waterIntakeCurrent")
+            }
+            if current == 0 {
+                current = standardDefaults.integer(forKey: "cached_water_intake")
+            }
         }
         
         // 3. Try reading target goal from App Group

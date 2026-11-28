@@ -2502,6 +2502,16 @@ class _PlannerScreenState extends State<PlannerScreen> {
                         flatIndex += rIdx;
 
                         final isCurrent = flatList.isNotEmpty && (flatIndex == (currentIndex % flatList.length));
+                        final int offsetDays = flatList.isNotEmpty
+                            ? (flatIndex - (currentIndex % flatList.length) + flatList.length) % flatList.length
+                            : 0;
+                        final bool restToday = provider.isContinuousRestToday;
+                        final int effectiveOffset = restToday ? offsetDays + 1 : offsetDays;
+                        final DateTime estDate = DateTime.now().add(Duration(days: effectiveOffset));
+                        const shortDays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+                        final String estDayLabel = effectiveOffset == 0
+                            ? "HOJE"
+                            : (effectiveOffset == 1 ? "AMANHÃ" : shortDays[estDate.weekday - 1].toUpperCase());
 
                         return Container(
                           key: ValueKey('block-${block.id}-$rIdx-$rawItem'),
@@ -2514,19 +2524,35 @@ class _PlannerScreenState extends State<PlannerScreen> {
                           ),
                           child: Column(
                             children: [
-                              if (isCurrent)
-                                Align(
-                                  alignment: Alignment.topRight,
-                                  child: Container(
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                     margin: const EdgeInsets.only(bottom: 4),
                                     decoration: BoxDecoration(
-                                      color: accentColor,
-                                      borderRadius: BorderRadius.circular(4),
+                                      color: isCurrent
+                                          ? accentColor
+                                          : (Theme.of(context).brightness == Brightness.dark
+                                              ? Colors.white.withOpacity(0.08)
+                                              : Colors.black.withOpacity(0.06)),
+                                      borderRadius: BorderRadius.circular(5),
                                     ),
-                                    child: const Text("PRÓXIMO", style: TextStyle(color: Colors.black, fontSize: 9, fontWeight: FontWeight.bold)),
+                                    child: Text(
+                                      isCurrent ? "PRÓXIMO • $estDayLabel" : "~ $estDayLabel",
+                                      style: TextStyle(
+                                        color: isCurrent
+                                            ? Colors.black
+                                            : (Theme.of(context).brightness == Brightness.dark
+                                                ? Colors.white54
+                                                : const Color(0xFF6E6E73)),
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                ],
+                              ),
                               _buildBlockItemRow(context, provider, state, block.id, rIdx, rawItem, accentColor, flatIndex, block.routineIds.length),
                             ],
                           ),

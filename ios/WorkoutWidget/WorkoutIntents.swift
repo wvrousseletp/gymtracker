@@ -115,6 +115,52 @@ struct SkipRestIntent: AppIntent {
 }
 
 @available(iOS 16.1, macOS 13.0, watchOS 9.1, *)
+struct AdjustRestIntent: AppIntent {
+    static var title: LocalizedStringResource = "Ajustar Descanso"
+
+    @Parameter(title: "Segundos")
+    var deltaSeconds: Int
+
+    init() {
+        self.deltaSeconds = 15
+    }
+
+    init(deltaSeconds: Int) {
+        self.deltaSeconds = deltaSeconds
+    }
+
+    func perform() async throws -> some IntentResult {
+        let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
+        guard let jsonStr = sharedDefaults?.string(forKey: "activeWorkoutJson"),
+              let data = jsonStr.data(using: .utf8),
+              var json = try? JSONSerialization.jsonObject(with: data, options: .mutableContainers) as? [String: Any],
+              var restTimer = json["restTimer"] as? [String: Any],
+              let currentEndMs = restTimer["endTime"] as? Double else {
+            return .result()
+        }
+
+        let nowMs = Double(Date().timeIntervalSince1970 * 1000)
+        let newEndMs = currentEndMs + Double(deltaSeconds * 1000)
+        if newEndMs <= nowMs {
+            json["restTimer"] = NSNull()
+        } else {
+            restTimer["endTime"] = newEndMs
+            let prevTotal = restTimer["totalSeconds"] as? Int ?? 60
+            restTimer["totalSeconds"] = max(5, prevTotal + deltaSeconds)
+            json["restTimer"] = restTimer
+        }
+
+        if let updatedData = try? JSONSerialization.data(withJSONObject: json),
+           let updatedStr = String(data: updatedData, encoding: .utf8) {
+            sharedDefaults?.set(updatedStr, forKey: "activeWorkoutJson")
+        }
+
+        updateLiveActivityFromUserDefaults()
+        return .result()
+    }
+}
+
+@available(iOS 16.1, macOS 13.0, watchOS 9.1, *)
 struct TogglePauseIntent: AppIntent {
     static var title: LocalizedStringResource = "Pausar/Retomar Treino"
     

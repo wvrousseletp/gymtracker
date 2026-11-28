@@ -4010,7 +4010,94 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
             ],
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+
+          // Sugestão inteligente de progressão de carga
+          if (!isSingleCardio && ex.measurementType != MeasurementType.time)
+            Builder(builder: (context) {
+              final lastPerf = widget.provider.workoutProvider?.getLastPerformance(ex.name);
+              if (lastPerf == null || lastPerf.weight <= 0) return const SizedBox.shrink();
+              if (lastPerf.completedSets < ex.sets) return const SizedBox.shrink();
+              final currentRefWeight = (ex.weightsPerSet != null && ex.weightsPerSet!.isNotEmpty)
+                  ? ex.weightsPerSet!.first
+                  : ex.weight;
+              if (currentRefWeight > lastPerf.weight) return const SizedBox.shrink();
+              final hasUncompleted = ex.setsState.any((done) => !done);
+              if (!hasUncompleted) return const SizedBox.shrink();
+
+              final double step = currentRefWeight >= 20 ? 2.5 : 1.0;
+              final double suggestedWeight = currentRefWeight + step;
+              final stepLabel = step == 2.5 ? "+2.5 kg" : "+1 kg";
+              final targetLabel = suggestedWeight % 1 == 0
+                  ? "${suggestedWeight.toStringAsFixed(0)} kg"
+                  : "${suggestedWeight.toStringAsFixed(1)} kg";
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.green.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.green.withOpacity(0.32)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.trending_up_rounded,
+                        size: 16,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? Colors.greenAccent
+                            : const Color(0xFF1E8E3E)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        "Pronto para subir para $targetLabel ($stepLabel)",
+                        style: TextStyle(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? Colors.greenAccent
+                              : const Color(0xFF1E8E3E),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: () {
+                        HapticFeedback.mediumImpact();
+                        for (int i = 0; i < ex.sets; i++) {
+                          if (i < ex.setsState.length && !ex.setsState[i]) {
+                            final r = (ex.repsPerSet != null && i < ex.repsPerSet!.length)
+                                ? ex.repsPerSet![i]
+                                : ex.reps;
+                            widget.provider.updateExerciseSetWeightReps(
+                                exIdx, i, suggestedWeight, r);
+                          }
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? Colors.greenAccent
+                              : const Color(0xFF1E8E3E),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          "Aplicar",
+                          style: TextStyle(
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? Colors.black
+                                : Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
 
           // Lista de Séries ou Sessão de Cardio Única
           Builder(builder: (context) {
