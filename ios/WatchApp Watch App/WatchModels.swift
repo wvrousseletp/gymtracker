@@ -380,6 +380,7 @@ struct WatchActiveExercise: Codable, Identifiable {
     var weight: Double
     var weightsPerSet: [Double]?
     var repsPerSet: [Int]?
+    var setTypes: [String]?
     var setsState: [Bool]
     let measurementType: String
     let executionType: String?
@@ -387,6 +388,13 @@ struct WatchActiveExercise: Codable, Identifiable {
     var failureReport: [Bool]
     let failureReps: [Int?]
     let isStationary: Bool
+
+    func isWarmupSet(_ index: Int) -> Bool {
+        if let types = setTypes, index >= 0 && index < types.count {
+            return types[index].uppercased() == "W"
+        }
+        return false
+    }
 
     func weightForSet(_ index: Int) -> Double {
         if let list = weightsPerSet, index >= 0 && index < list.count {
@@ -420,14 +428,14 @@ struct WatchActiveExercise: Codable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case instanceId, name, muscle, sets, reps, rest, weight, weightsPerSet, repsPerSet, setsState, measurementType, executionType, performedCardios, failureReport, failureReps, isStationary
+        case instanceId, name, muscle, sets, reps, rest, weight, weightsPerSet, repsPerSet, setTypes, setsState, measurementType, executionType, performedCardios, failureReport, failureReps, isStationary
     }
 
     private enum ExtraKeys: String, CodingKey {
         case id
     }
 
-    init(name: String, muscle: String, sets: Int, reps: Int, rest: Int, weight: Double, setsState: [Bool], measurementType: String, executionType: String?, performedCardios: [WatchPerformedCardio?], failureReport: [Bool], failureReps: [Int?], isStationary: Bool = false, instanceId: String = UUID().uuidString, weightsPerSet: [Double]? = nil, repsPerSet: [Int]? = nil) {
+    init(name: String, muscle: String, sets: Int, reps: Int, rest: Int, weight: Double, setsState: [Bool], measurementType: String, executionType: String?, performedCardios: [WatchPerformedCardio?], failureReport: [Bool], failureReps: [Int?], isStationary: Bool = false, instanceId: String = UUID().uuidString, weightsPerSet: [Double]? = nil, repsPerSet: [Int]? = nil, setTypes: [String]? = nil) {
         self.instanceId = instanceId
         self.name = name
         self.muscle = muscle
@@ -437,6 +445,7 @@ struct WatchActiveExercise: Codable, Identifiable {
         self.weight = weight
         self.weightsPerSet = weightsPerSet
         self.repsPerSet = repsPerSet
+        self.setTypes = setTypes
         self.setsState = setsState
         self.measurementType = measurementType
         self.executionType = executionType
@@ -452,6 +461,7 @@ struct WatchActiveExercise: Codable, Identifiable {
         instanceId = (try? container.decode(String.self, forKey: .instanceId)) ?? (try? extraContainer?.decode(String.self, forKey: .id)) ?? UUID().uuidString
         name = (try? container.decode(String.self, forKey: .name)) ?? "Exercício"
         muscle = (try? container.decode(String.self, forKey: .muscle)) ?? "Geral"
+        setTypes = try? container.decodeIfPresent([String].self, forKey: .setTypes)
         setsState = (try? container.decode([Bool].self, forKey: .setsState)) ?? []
         let isCardioName = name.lowercased().contains("corrida") || name.lowercased().contains("esteira") || name.lowercased().contains("bicicleta") || name.lowercased().contains("bike") || name.lowercased().contains("elíptico") || name.lowercased().contains("caminhada") || name.lowercased().contains("cardio") || muscle.lowercased().contains("cardio")
         measurementType = (try? container.decode(String.self, forKey: .measurementType)) ?? (isCardioName ? "time" : "reps")

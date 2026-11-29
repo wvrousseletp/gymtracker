@@ -791,6 +791,103 @@ class WorkoutProvider extends ChangeNotifier {
     _save();
   }
 
+  /// Insere uma série de aquecimento ('W') no início do exercício, antes das séries válidas,
+  /// sugerindo automaticamente 50% (1º aquecimento) ou 70% (2º+ aquecimento) da carga de trabalho.
+  void addWarmupSet(int exIdx) {
+    final active = activeWorkout;
+    if (active == null || exIdx < 0 || exIdx >= active.exercises.length) return;
+    final exercises = List<ActiveExercise>.from(active.exercises);
+    final ex = exercises[exIdx];
+
+    final existingTypes = ex.setTypes != null
+        ? List<String>.from(ex.setTypes!)
+        : List<String>.filled(ex.sets, 'N', growable: true);
+    while (existingTypes.length < ex.sets) {
+      existingTypes.add('N');
+    }
+
+    // Insere logo após eventuais séries de aquecimento já existentes
+    int insertAt = 0;
+    while (insertAt < existingTypes.length && existingTypes[insertAt].toUpperCase() == 'W') {
+      insertAt++;
+    }
+
+    // Descobre a carga de trabalho base (primeira série não-aquecimento)
+    double workingWeight = ex.weight;
+    if (insertAt < (ex.weightsPerSet?.length ?? 0) && ex.weightsPerSet![insertAt] > 0) {
+      workingWeight = ex.weightsPerSet![insertAt];
+    }
+    final double factor = insertAt == 0 ? 0.5 : 0.7;
+    double warmupWeight = 0.0;
+    if (workingWeight > 0) {
+      final raw = workingWeight * factor;
+      warmupWeight = workingWeight >= 20
+          ? (raw / 2.5).round() * 2.5
+          : raw.roundToDouble();
+    }
+
+    final newSetsState = List<bool>.from(ex.setsState);
+    while (newSetsState.length < ex.sets) {
+      newSetsState.add(false);
+    }
+    newSetsState.insert(insertAt, false);
+
+    final newWeights = ex.weightsPerSet != null
+        ? List<double>.from(ex.weightsPerSet!)
+        : List<double>.filled(ex.sets, ex.weight, growable: true);
+    while (newWeights.length < ex.sets) {
+      newWeights.add(ex.weight);
+    }
+    newWeights.insert(insertAt, warmupWeight);
+
+    final newReps = ex.repsPerSet != null
+        ? List<int>.from(ex.repsPerSet!)
+        : List<int>.filled(ex.sets, ex.reps, growable: true);
+    while (newReps.length < ex.sets) {
+      newReps.add(ex.reps);
+    }
+    newReps.insert(insertAt, ex.measurementType == MeasurementType.time ? (ex.reps ~/ 2).clamp(10, 60) : 12);
+
+    final newFailure = List<bool>.from(ex.failureReport);
+    while (newFailure.length < ex.sets) {
+      newFailure.add(false);
+    }
+    newFailure.insert(insertAt, false);
+
+    final newFailureReps = List<int?>.from(ex.failureReps);
+    while (newFailureReps.length < ex.sets) {
+      newFailureReps.add(null);
+    }
+    newFailureReps.insert(insertAt, null);
+
+    final newCardios = List<PerformedCardio?>.from(ex.performedCardios);
+    while (newCardios.length < ex.sets) {
+      newCardios.add(null);
+    }
+    newCardios.insert(insertAt, null);
+
+    existingTypes.insert(insertAt, 'W');
+
+    final newRirs = ex.rirPerSet != null
+        ? (List<int?>.from(ex.rirPerSet!)..insert(insertAt, null))
+        : null;
+
+    exercises[exIdx] = ex.copyWith(
+      sets: ex.sets + 1,
+      setsState: newSetsState,
+      weightsPerSet: newWeights,
+      repsPerSet: newReps,
+      failureReport: newFailure,
+      failureReps: newFailureReps,
+      performedCardios: newCardios,
+      setTypes: existingTypes,
+      rirPerSet: newRirs,
+    );
+
+    activeWorkout = active.copyWith(exercises: exercises);
+    _save();
+  }
+
   /// Calcula o tempo de descanso adaptativo considerando tipo de série (Aquecimento 'W'),
   /// falha concêntrica, RIR 0 e RPE máximo.
   int computeAdaptiveRestSeconds(

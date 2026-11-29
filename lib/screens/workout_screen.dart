@@ -2979,10 +2979,12 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
 
     final keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
 
+    final isDarkActive = Theme.of(context).brightness == Brightness.dark;
+
     return GestureDetector(
         onTap: () => FocusScope.of(context).unfocus(),
         child: Scaffold(
-          backgroundColor: Colors.black,
+          backgroundColor: isDarkActive ? Colors.black : const Color(0xFFF2F2F7),
           body: Stack(
             children: [
               // Dynamic Glowing Background
@@ -2994,13 +2996,8 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                       center: const Alignment(0, -0.8),
                       radius: 1.5,
                       colors: [
-                        accentColor.withOpacity(
-                            Theme.of(context).brightness == Brightness.dark
-                                ? 0.15
-                                : 0.08),
-                        Theme.of(context).brightness == Brightness.dark
-                            ? Colors.black
-                            : const Color(0xFFF2F2F7),
+                        accentColor.withOpacity(isDarkActive ? 0.15 : 0.06),
+                        isDarkActive ? Colors.black : const Color(0xFFF2F2F7),
                       ],
                     ),
                   ),
@@ -3331,9 +3328,23 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                             _showReorderExercisesSheet(context);
                           }),
                           const Spacer(),
-                          quickBtn(Icons.flag_rounded, "Finalizar", () {
-                            _finishWorkoutDirectly(context);
-                          }, highlight: true),
+                          if (exercises.isNotEmpty &&
+                              _currentExIdx >= 0 &&
+                              _currentExIdx < exercises.length)
+                            quickBtn(Icons.local_fire_department_outlined,
+                                "+ Aquec.", () {
+                              widget.provider.addWarmupSet(_currentExIdx);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: const Text(
+                                      "Série de aquecimento (A) adicionada no início!"),
+                                  duration: const Duration(seconds: 2),
+                                  behavior: SnackBarBehavior.floating,
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10)),
+                                ),
+                              );
+                            }, highlight: true),
                         ],
                       );
                     }),
@@ -3367,7 +3378,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                           return SingleChildScrollView(
                             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                             controller: _scrollControllers[groupIndex],
-                            padding: const EdgeInsets.only(left: 8, right: 8, top: 4, bottom: 40),
+                            padding: const EdgeInsets.only(left: 8, right: 8, top: 4, bottom: 160),
                             child: Column(
                               children: [
                                 for (int i = 0; i < group.length; i++) ...[
@@ -3383,7 +3394,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                                 if (groupIndex == _exerciseGroups.length - 1)
                                   Padding(
                                     padding: const EdgeInsets.only(
-                                        top: 24.0, bottom: 80.0),
+                                        top: 20.0, bottom: 20.0),
                                     child: ElevatedButton.icon(
                                       onPressed: () {
                                         _finishWorkoutDirectly(context);
@@ -3414,7 +3425,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                                     ),
                                   )
                                 else
-                                  const SizedBox(height: 80),
+                                  const SizedBox(height: 20),
                               ],
                             ),
                           );
@@ -3424,8 +3435,8 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                 ],
               ),
 
-              // FLOATING BOTTOM ACTION BAR (Ultra-sleek Glass Capsule)
-              if (!keyboardOpen)
+              // FLOATING BOTTOM ACTION BAR (oculta quando o banner de descanso está ativo para nunca sobrepor)
+              if (!keyboardOpen && !_timerActive)
                 Positioned(
                   left: 20,
                   right: 20,
@@ -4266,6 +4277,9 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                     onSaveValues: (w, r) {
                       widget.provider
                           .updateExerciseSetWeightReps(exIdx, setIdx, w, r);
+                    },
+                    onTypeChanged: (newType) {
+                      widget.provider.updateExerciseSetType(exIdx, setIdx, newType);
                     },
                     onFailureTap: () {
                       widget.provider.completeSet(

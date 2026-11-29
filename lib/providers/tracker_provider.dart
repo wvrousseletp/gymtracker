@@ -625,6 +625,10 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _workoutProvider?.updateExerciseSetType(exIdx, setIdx, type);
   }
 
+  void addWarmupSet(int exIdx) {
+    _workoutProvider?.addWarmupSet(exIdx);
+  }
+
   void updateExerciseRir(int exIdx, int setIdx, int? rir) {
     _workoutProvider?.updateExerciseRir(exIdx, setIdx, rir);
   }

@@ -1102,11 +1102,16 @@ struct ActiveWorkoutView: View {
                                 }
                             }) {
                                 let isCompleted = (activeSetIdx >= 0 && activeSetIdx < exercise.setsState.count) ? exercise.setsState[activeSetIdx] : false
+                                let isWarmup = exercise.isWarmupSet(activeSetIdx)
+                                let ctaColor: Color = isCompleted ? Color.gray.opacity(0.32) : (isWarmup ? Color.orange : Color.green)
+                                let ctaTitle = isWarmup
+                                    ? (isCompleted ? "AQUEC. FEITO" : "CONCLUIR AQUEC.")
+                                    : (isCompleted ? "SÉRIE \(activeSetIdx + 1) FEITA" : "CONCLUIR SÉRIE \(activeSetIdx + 1)")
                                 HStack(spacing: 5) {
-                                    Image(systemName: isCompleted ? "checkmark.circle.fill" : "checkmark")
+                                    Image(systemName: isCompleted ? "checkmark.circle.fill" : (isWarmup ? "flame.fill" : "checkmark"))
                                         .font(.system(size: 12, weight: .black))
                                         .foregroundColor(isCompleted ? .white : .black)
-                                    Text(isCompleted ? "SÉRIE \(activeSetIdx + 1) FEITA" : "CONCLUIR SÉRIE \(activeSetIdx + 1)")
+                                    Text(ctaTitle)
                                         .font(.system(size: 12, weight: .black))
                                         .foregroundColor(isCompleted ? .white : .black)
                                         .lineLimit(1)
@@ -1114,7 +1119,7 @@ struct ActiveWorkoutView: View {
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
-                                .background(isCompleted ? Color.gray.opacity(0.32) : Color.green)
+                                .background(ctaColor)
                                 .cornerRadius(14)
                             }
                             .buttonStyle(PlainButtonStyle())
@@ -1874,7 +1879,7 @@ struct WorkoutSummaryView: View {
     private var totalVolume: Double {
         var vol: Double = 0
         for exercise in activeWorkout.exercises where !exercise.isCardio {
-            for idx in 0..<exercise.setsState.count where exercise.setsState[idx] {
+            for idx in 0..<exercise.setsState.count where exercise.setsState[idx] && !exercise.isWarmupSet(idx) {
                 vol += exercise.weightForSet(idx) * Double(exercise.repsForSet(idx))
             }
         }

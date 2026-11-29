@@ -258,17 +258,36 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
     final currentType = (widget.ex.setTypes != null && widget.setIndex < widget.ex.setTypes!.length) ? widget.ex.setTypes![widget.setIndex] : 'N';
     final currentRir = (widget.ex.rirPerSet != null && widget.setIndex < widget.ex.rirPerSet!.length) ? widget.ex.rirPerSet![widget.setIndex] : null;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isWarmup = currentType.toUpperCase() == 'W';
+
+    // Numeração limpa: séries de aquecimento mostram "AQUECIMENTO" (A);
+    // séries válidas são numeradas a partir de 1 (ignorando aquecimentos).
+    int workingSetNumber = 0;
+    int totalWorkingSets = 0;
+    for (int i = 0; i < widget.ex.sets; i++) {
+      final t = (widget.ex.setTypes != null && i < widget.ex.setTypes!.length)
+          ? widget.ex.setTypes![i].toUpperCase()
+          : 'N';
+      if (t != 'W') {
+        totalWorkingSets++;
+        if (i <= widget.setIndex) workingSetNumber++;
+      }
+    }
+    if (totalWorkingSets == 0) totalWorkingSets = widget.ex.sets;
+    if (workingSetNumber == 0) workingSetNumber = widget.setIndex + 1;
+
     Color getTypeColor(String type) {
       switch (type) {
-        case 'W': return Colors.orangeAccent;
-        case 'D': return Colors.purpleAccent;
+        case 'W': return isDark ? Colors.amberAccent : const Color(0xFFD97706);
+        case 'D': return isDark ? Colors.purpleAccent : const Color(0xFF7C3AED);
         case 'A': return Colors.redAccent;
-        default: return (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73));
+        default: return isDark ? Colors.white54 : const Color(0xFF6E6E73);
       }
     }
     String getTypeLabel(String type) {
       switch (type) {
-        case 'W': return "Warm-up";
+        case 'W': return "Aquecimento";
         case 'D': return "Drop-set";
         case 'A': return "AMRAP";
         default: return "Normal";
@@ -278,6 +297,7 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
       if (widget.onTypeChanged == null) {
         return;
       }
+      HapticFeedback.selectionClick();
       if (currentType == 'N') {
         widget.onTypeChanged!('W');
       } else if (currentType == 'W') {
@@ -303,118 +323,147 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
         : "- kg";
     final repsStr = isTime ? "$reps s" : "$reps reps";
 
+    final bool isPrCandidate = !isWarmup &&
+        widget.ghostSet != null &&
+        weight > 0 &&
+        reps > 0 &&
+        (weight > widget.ghostSet!.weight ||
+            (weight * (1.0 + reps / 30.0)) >
+                (widget.ghostSet!.weight *
+                    (1.0 + widget.ghostSet!.reps / 30.0)));
+
+    final Color activeBorderColor = widget.isFailure
+        ? Colors.redAccent.withOpacity(0.75)
+        : isWarmup
+            ? (isDark ? Colors.amberAccent : const Color(0xFFD97706)).withOpacity(0.7)
+            : isPrCandidate
+                ? (isDark ? const Color(0xff00e676) : const Color(0xFF1E8E3E)).withOpacity(0.75)
+                : widget.accentColor.withOpacity(0.65);
+
     // ─── 1. SÉRIE ATIVA: HERO CARD (DESTAQUE TOTAL) ───
     if (widget.isActive) {
       final targetSeconds = reps;
+      final Color headerPillColor = isWarmup
+          ? (isDark ? Colors.amberAccent : const Color(0xFFD97706))
+          : widget.accentColor;
+      final Color headerPillText = headerPillColor.computeLuminance() > 0.5
+          ? Colors.black
+          : Colors.white;
+      final Color prColor = isDark ? Colors.amberAccent : const Color(0xFFB45309);
 
       return RepaintBoundary(
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+          duration: const Duration(milliseconds: 260),
+          margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
           decoration: BoxDecoration(
-            color: widget.accentColor.withOpacity(0.08),
-            borderRadius: BorderRadius.circular(24),
+            color: isDark
+                ? (isWarmup ? Colors.amber.withOpacity(0.08) : widget.accentColor.withOpacity(0.08))
+                : Colors.white,
+            borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color: widget.isFailure
-                  ? Colors.redAccent.withOpacity(0.7)
-                  : (widget.ghostSet != null && (weight * reps) > (widget.ghostSet!.weight * widget.ghostSet!.reps))
-                      ? const Color(0xff00e676).withOpacity(0.8) // Verde Neon se superou
-                      : widget.accentColor.withOpacity(0.6),
-              width: 2.0,
+              color: activeBorderColor,
+              width: 1.8,
             ),
             boxShadow: [
               BoxShadow(
-                color: widget.isFailure 
-                    ? Colors.redAccent.withOpacity(0.20) 
-                    : (widget.ghostSet != null && (weight * reps) > (widget.ghostSet!.weight * widget.ghostSet!.reps))
-                        ? const Color(0xff00e676).withOpacity(0.3)
-                        : widget.accentColor.withOpacity(0.20),
-                blurRadius: 20,
-                spreadRadius: 2,
+                color: isDark
+                    ? activeBorderColor.withOpacity(0.22)
+                    : Colors.black.withOpacity(0.06),
+                blurRadius: isDark ? 18 : 16,
+                offset: Offset(0, isDark ? 0 : 6),
               )
             ],
           ),
           child: Padding(
-            padding: const EdgeInsets.all(18.0),
+            padding: const EdgeInsets.all(16.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Header (Série X de Y)
+                // Header (Série X de Y ou AQUECIMENTO + tipo clicável + PR/Falha)
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: widget.accentColor,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            "SÉRIE ${widget.setIndex + 1} DE ${widget.ex.sets}",
-                            style: const TextStyle(
-                              color: Colors.black,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 13,
-                              letterSpacing: 1.2,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        GestureDetector(
-                          onTap: cycleType,
-                          child: Container(
+                    Flexible(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 4),
+                                horizontal: 11, vertical: 5),
                             decoration: BoxDecoration(
-                              color: currentType == 'N' ? Colors.white.withOpacity(0.1) : getTypeColor(currentType).withOpacity(0.2),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: currentType == 'N' ? Colors.transparent : getTypeColor(currentType).withOpacity(0.5)),
+                              color: headerPillColor,
+                              borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
-                              currentType == 'N' ? "SÉRIE ATUAL" : getTypeLabel(currentType).toUpperCase(),
+                              isWarmup
+                                  ? "A • AQUECIMENTO"
+                                  : "SÉRIE $workingSetNumber DE $totalWorkingSets",
                               style: TextStyle(
-                                color: currentType == 'N' ? (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : const Color(0xFF3C3C43)) : getTypeColor(currentType),
-                                fontWeight: FontWeight.bold,
-                                fontSize: 10,
+                                color: headerPillText,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 12,
                                 letterSpacing: 0.8,
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 6),
+                          GestureDetector(
+                            onTap: cycleType,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: currentType == 'N'
+                                    ? (isDark ? Colors.white : Colors.black).withOpacity(0.06)
+                                    : getTypeColor(currentType).withOpacity(0.14),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: currentType == 'N'
+                                      ? (isDark ? Colors.white : Colors.black).withOpacity(0.1)
+                                      : getTypeColor(currentType).withOpacity(0.45),
+                                ),
+                              ),
+                              child: Text(
+                                currentType == 'N'
+                                    ? "NORMAL ▾"
+                                    : "${getTypeLabel(currentType).toUpperCase()} ▾",
+                                style: TextStyle(
+                                  color: currentType == 'N'
+                                      ? (isDark ? Colors.white70 : const Color(0xFF48484A))
+                                      : getTypeColor(currentType),
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 9.5,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    if (widget.ghostSet != null &&
-                        weight > 0 &&
-                        reps > 0 &&
-                        (weight > widget.ghostSet!.weight ||
-                            (weight * (1.0 + reps / 30.0)) >
-                                (widget.ghostSet!.weight *
-                                    (1.0 + widget.ghostSet!.reps / 30.0))))
+                    if (isPrCandidate)
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: Colors.amber.withOpacity(0.18),
+                          color: Colors.amber.withOpacity(isDark ? 0.18 : 0.16),
                           border: Border.all(
-                              color: Colors.amber.withOpacity(0.65)),
+                              color: prColor.withOpacity(0.55)),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.emoji_events_rounded,
-                                color: Colors.amber, size: 13),
-                            SizedBox(width: 4),
+                                color: prColor, size: 13),
+                            const SizedBox(width: 4),
                             Text(
                               "NOVO PR",
                               style: TextStyle(
-                                color: Colors.amber,
+                                color: prColor,
                                 fontWeight: FontWeight.w900,
                                 fontSize: 10,
-                                letterSpacing: 0.6,
+                                letterSpacing: 0.5,
                               ),
                             ),
                           ],
@@ -425,24 +474,24 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 5),
                         decoration: BoxDecoration(
-                          color: Colors.redAccent.withOpacity(0.2),
+                          color: Colors.redAccent.withOpacity(0.16),
                           border: Border.all(
-                              color: Colors.redAccent.withOpacity(0.6)),
-                          borderRadius: BorderRadius.circular(12),
+                              color: Colors.redAccent.withOpacity(0.55)),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.whatshot,
-                                color: Colors.redAccent, size: 14),
+                                color: Colors.redAccent, size: 13),
                             SizedBox(width: 4),
                             Text(
                               "FALHA",
                               style: TextStyle(
                                 color: Colors.redAccent,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 11,
-                                letterSpacing: 1,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 10,
+                                letterSpacing: 0.8,
                               ),
                             ),
                           ],
@@ -450,7 +499,7 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
 
                 // Reps and Weight Values (Tap to Edit)
                 InkWell(
@@ -584,95 +633,99 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                       );
                     }
 
-                    return Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            stepBtn(isTime ? "-5s" : "-1 rep", () {
-                              final delta = isTime ? 5 : 1;
-                              widget.onSaveValues!(
-                                  weight, (reps - delta).clamp(1, 999));
-                            }),
-                            const SizedBox(width: 4),
-                            stepBtn(isTime ? "+5s" : "+1 rep", () {
-                              final delta = isTime ? 5 : 1;
-                              widget.onSaveValues!(
-                                  weight, (reps + delta).clamp(1, 999));
-                            }),
-                          ],
-                        ),
-                        if (!isTime || weight > 0)
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              stepBtn("-2.5kg", () {
+                              stepBtn(isTime ? "-5s" : "-1 rep", () {
+                                final delta = isTime ? 5 : 1;
                                 widget.onSaveValues!(
-                                    (weight - 2.5).clamp(0.0, 999.0), reps);
+                                    weight, (reps - delta).clamp(1, 999));
                               }),
                               const SizedBox(width: 4),
-                              stepBtn("+2.5kg", () {
+                              stepBtn(isTime ? "+5s" : "+1 rep", () {
+                                final delta = isTime ? 5 : 1;
                                 widget.onSaveValues!(
-                                    (weight + 2.5).clamp(0.0, 999.0), reps);
+                                    weight, (reps + delta).clamp(1, 999));
                               }),
                             ],
                           ),
-                        if (prevWeight != null &&
-                            prevReps != null &&
-                            (prevWeight > 0 || prevReps > 0))
-                          InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              widget.onSaveValues!(prevWeight, prevReps);
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 9, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: widget.accentColor.withOpacity(0.14),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                    color:
-                                        widget.accentColor.withOpacity(0.35)),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.content_copy_rounded,
-                                      size: 11, color: widget.accentColor),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    widget.setIndex > 0
-                                        ? "Copiar ant."
-                                        : "Último",
-                                    style: TextStyle(
-                                      color: widget.accentColor,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
+                          if (!isTime || weight > 0)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                stepBtn("-2.5kg", () {
+                                  widget.onSaveValues!(
+                                      (weight - 2.5).clamp(0.0, 999.0), reps);
+                                }),
+                                const SizedBox(width: 4),
+                                stepBtn("+2.5kg", () {
+                                  widget.onSaveValues!(
+                                      (weight + 2.5).clamp(0.0, 999.0), reps);
+                                }),
+                              ],
+                            ),
+                          if (prevWeight != null &&
+                              prevReps != null &&
+                              (prevWeight > 0 || prevReps > 0))
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                widget.onSaveValues!(prevWeight, prevReps);
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 9, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: widget.accentColor.withOpacity(0.14),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                      color:
+                                          widget.accentColor.withOpacity(0.35)),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.content_copy_rounded,
+                                        size: 11, color: widget.accentColor),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      widget.setIndex > 0
+                                          ? "Copiar ant."
+                                          : "Último",
+                                      style: TextStyle(
+                                        color: widget.accentColor,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     );
                   }),
                 ],
                 // ─── CRONÔMETRO INLINE PARA ISOMETRIA ───
                 if (isTime) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   if (widget.ex.isUnilateral) ...[
                     _buildTimerRow(isRight: false, targetSeconds: targetSeconds),
                     _buildTimerRow(isRight: true, targetSeconds: targetSeconds),
                   ] else ...[
                     _buildTimerRow(isRight: false, targetSeconds: targetSeconds),
                   ],
+                  const SizedBox(height: 10),
                 ],
                 // Action Buttons
                 Row(
@@ -684,7 +737,7 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                         onPressed: widget.onFailureTap,
                         icon: Icon(
                           Icons.whatshot,
-                          size: 18,
+                          size: 17,
                           color: widget.isFailure
                               ? Colors.white
                               : Colors.redAccent,
@@ -693,7 +746,7 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                           "FALHA",
                           style: TextStyle(
                             fontWeight: FontWeight.w800,
-                            fontSize: 13,
+                            fontSize: 12.5,
                             color: widget.isFailure
                                 ? Colors.white
                                 : Colors.redAccent,
@@ -702,16 +755,16 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                         style: OutlinedButton.styleFrom(
                           backgroundColor: widget.isFailure
                               ? Colors.redAccent
-                              : Colors.redAccent.withOpacity(0.1),
+                              : Colors.redAccent.withOpacity(0.08),
                           side: BorderSide(
                             color: widget.isFailure
                                 ? Colors.redAccent
-                                : Colors.redAccent.withOpacity(0.5),
-                            width: 1.5,
+                                : Colors.redAccent.withOpacity(0.45),
+                            width: 1.4,
                           ),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
                       ),
@@ -730,28 +783,28 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                           });
                           widget.onDoneTap();
                         },
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.check_circle_rounded,
-                          size: 22,
-                          color: Colors.black,
+                          size: 20,
+                          color: headerPillText,
                         ),
-                        label: const Text(
-                          "CONCLUIR SÉRIE",
+                        label: Text(
+                          isWarmup ? "CONCLUIR AQUEC." : "CONCLUIR SÉRIE",
                           style: TextStyle(
                             fontWeight: FontWeight.w900,
-                            fontSize: 14,
-                            color: Colors.black,
-                            letterSpacing: 0.8,
+                            fontSize: 13.5,
+                            color: headerPillText,
+                            letterSpacing: 0.6,
                           ),
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: widget.accentColor,
+                          backgroundColor: headerPillColor,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(14),
                           ),
-                          elevation: 6,
-                          shadowColor: widget.accentColor.withOpacity(0.5),
+                          elevation: isDark ? 6 : 2,
+                          shadowColor: headerPillColor.withOpacity(0.35),
                         ),
                       ),
                     ),
@@ -766,37 +819,40 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
 
     // ─── 2. SÉRIE CONCLUÍDA: LINHA COMPACTA ELEGANTE ───
     if (widget.isDone) {
+      final badgeChar = isWarmup ? 'A' : currentType;
       return Container(
-        margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.03),
-          borderRadius: BorderRadius.circular(16),
+          color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: widget.isFailure
-                ? Colors.redAccent.withOpacity(0.3)
-                : (Theme.of(context).brightness == Brightness.dark ? Colors.greenAccent : const Color(0xFF1E8E3E)).withOpacity(0.2),
+                ? Colors.redAccent.withOpacity(0.35)
+                : isWarmup
+                    ? getTypeColor('W').withOpacity(0.35)
+                    : (isDark ? Colors.greenAccent : const Color(0xFF1E8E3E)).withOpacity(0.28),
             width: 1,
           ),
         ),
         child: Row(
           children: [
-            // Checkmark Icon
+            // Checkmark Icon or Type Badge
             currentType == 'N' ? Icon(
               widget.isFailure ? Icons.whatshot : Icons.check_circle_rounded,
-              color: widget.isFailure ? Colors.redAccent : (Theme.of(context).brightness == Brightness.dark ? Colors.greenAccent : const Color(0xFF1E8E3E)),
+              color: widget.isFailure ? Colors.redAccent : (isDark ? Colors.greenAccent : const Color(0xFF1E8E3E)),
               size: 20,
             ) : Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(color: getTypeColor(currentType).withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
-              child: Text(currentType, style: TextStyle(color: getTypeColor(currentType), fontWeight: FontWeight.bold, fontSize: 12)),
+              decoration: BoxDecoration(color: getTypeColor(currentType).withOpacity(0.18), borderRadius: BorderRadius.circular(5)),
+              child: Text(badgeChar, style: TextStyle(color: getTypeColor(currentType), fontWeight: FontWeight.w900, fontSize: 11)),
             ),
             const SizedBox(width: 10),
             // Set name
             Text(
-              "Série ${widget.setIndex + 1}",
-              style: const TextStyle(
-                color: Colors.white,
+              isWarmup ? "Aquec." : "Série $workingSetNumber",
+              style: TextStyle(
+                color: isDark ? Colors.white : const Color(0xFF1C1C1E),
                 fontWeight: FontWeight.w800,
                 fontSize: 13,
               ),
@@ -810,13 +866,13 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.06),
+                      color: (isDark ? Colors.white : Colors.black).withOpacity(0.06),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
                       ((!isTime || weight > 0) ? "$repsStr • $weightStr" : repsStr) + (currentRir != null ? " • RIR $currentRir" : ""),
                       style: TextStyle(
-                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : const Color(0xFF3C3C43)),
+                        color: isDark ? Colors.white70 : const Color(0xFF3C3C43),
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
                       ),
@@ -848,7 +904,7 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
             IconButton(
               onPressed: widget.onEditTap,
               icon: Icon(Icons.edit_outlined,
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : const Color(0xFF8E8E93)), size: 18),
+                  color: isDark ? Colors.white38 : const Color(0xFF8E8E93), size: 18),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),
               tooltip: "Editar série",
@@ -858,7 +914,7 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
             IconButton(
               onPressed: widget.onDoneTap,
               icon: Icon(Icons.undo_rounded,
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : const Color(0xFF8E8E93)), size: 18),
+                  color: isDark ? Colors.white38 : const Color(0xFF8E8E93), size: 18),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),
               tooltip: "Reabrir série",
@@ -869,30 +925,33 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
     }
 
     // ─── 3. SÉRIE FUTURA: PRÉVIA COMPACTA E DISCRETA ───
+    final pendingBadgeChar = isWarmup ? 'A' : currentType;
     return InkWell(
       onTap: widget.onEditTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.015),
-          borderRadius: BorderRadius.circular(16),
+          color: isDark ? Colors.white.withOpacity(0.025) : Colors.black.withOpacity(0.025),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.04),
+            color: isWarmup
+                ? getTypeColor('W').withOpacity(0.35)
+                : (isDark ? Colors.white : Colors.black).withOpacity(0.06),
             width: 1,
           ),
         ),
         child: Row(
           children: [
-            // Hollow bullet
+            // Hollow bullet or Type Badge
             currentType == 'N' ? Container(
               width: 16,
               height: 16,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : const Color(0xFFC7C7CC)),
+                  color: isDark ? Colors.white24 : const Color(0xFFC7C7CC),
                   width: 1.5,
                 ),
               ),
@@ -900,17 +959,19 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
               onTap: cycleType,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(color: getTypeColor(currentType).withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
-                child: Text(currentType, style: TextStyle(color: getTypeColor(currentType), fontWeight: FontWeight.bold, fontSize: 10)),
+                decoration: BoxDecoration(color: getTypeColor(currentType).withOpacity(0.18), borderRadius: BorderRadius.circular(5)),
+                child: Text(pendingBadgeChar, style: TextStyle(color: getTypeColor(currentType), fontWeight: FontWeight.w900, fontSize: 10)),
               ),
             ),
             const SizedBox(width: 10),
             // Set label
             Text(
-              "Série ${widget.setIndex + 1}",
+              isWarmup ? "Aquec." : "Série $workingSetNumber",
               style: TextStyle(
-                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)),
-                fontWeight: FontWeight.w600,
+                color: isWarmup
+                    ? getTypeColor('W')
+                    : (isDark ? Colors.white60 : const Color(0xFF48484A)),
+                fontWeight: FontWeight.w700,
                 fontSize: 13,
               ),
             ),
@@ -919,18 +980,19 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
             Expanded(
               child: Text(
                 (!isTime || weight > 0)
-                    ? "$repsStr • $weightStr (planejado)"
-                    : "$repsStr (planejado)",
+                    ? "$repsStr • $weightStr"
+                    : repsStr,
                 style: TextStyle(
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : const Color(0xFFAEAEB2)),
+                  color: isDark ? Colors.white38 : const Color(0xFF8E8E93),
                   fontSize: 12,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
             // Edit action
             Icon(
               Icons.edit_outlined,
-              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : const Color(0xFFC7C7CC)),
+              color: isDark ? Colors.white24 : const Color(0xFFC7C7CC),
               size: 16,
             ),
           ],
@@ -944,14 +1006,17 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
     required String unit,
     required bool isActive,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Text(
           value,
           style: TextStyle(
-            color: isActive ? Colors.white : (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : const Color(0xFF3C3C43)),
-            fontSize: 36,
+            color: isActive
+                ? (isDark ? Colors.white : const Color(0xFF1C1C1E))
+                : (isDark ? Colors.white70 : const Color(0xFF3C3C43)),
+            fontSize: 34,
             fontWeight: FontWeight.w900,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -960,10 +1025,10 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
         Text(
           unit.toUpperCase(),
           style: TextStyle(
-            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)).withOpacity(0.45),
-            fontSize: 10,
+            color: (isDark ? Colors.white : const Color(0xFF1C1C1E)).withOpacity(0.48),
+            fontSize: 9.5,
             fontWeight: FontWeight.w800,
-            letterSpacing: 1.2,
+            letterSpacing: 0.9,
           ),
         ),
       ],
