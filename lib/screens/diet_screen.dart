@@ -2793,7 +2793,7 @@ class _JejumTabState extends State<JejumTab> {
           // parse error
         }
       }
-      if (provider.diet.abstinence.isNotEmpty) {
+      if (provider.diet.abstinence.isNotEmpty && timer.tick % 60 == 0) {
         setState(() {});
       }
     });
@@ -4298,7 +4298,7 @@ class _ManualFastingSheetState extends State<_ManualFastingSheet> {
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           decoration: BoxDecoration(

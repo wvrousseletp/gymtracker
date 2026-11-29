@@ -303,6 +303,24 @@ class WatchDataCache {
         }
     }
     
+    private var widgetReloadWorkItem: DispatchWorkItem?
+
+    func scheduleWidgetReload(immediate: Bool = false) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.widgetReloadWorkItem?.cancel()
+            if immediate {
+                WidgetCenter.shared.reloadAllTimelines()
+                return
+            }
+            let item = DispatchWorkItem {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            self.widgetReloadWorkItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: item)
+        }
+    }
+
     private func flushPendingWrites() {
         cacheQueue.async { [weak self] in
             guard let self = self else { return }
@@ -331,9 +349,7 @@ class WatchDataCache {
                     self.userDefaults.removeObject(forKey: key)
                 }
             }
-            DispatchQueue.main.async {
-                WidgetCenter.shared.reloadAllTimelines()
-            }
+            self.scheduleWidgetReload(immediate: false)
         }
     }
     

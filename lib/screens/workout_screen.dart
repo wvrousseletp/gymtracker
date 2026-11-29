@@ -2775,7 +2775,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
 
     // Sincronizar métricas de saúde inicialmente e a cada 15 segundos
     widget.provider.syncHealthMetrics();
-    _healthSyncTimer = Timer.periodic(const Duration(seconds: 15), (timer) {
+    _healthSyncTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
       widget.provider.syncHealthMetrics();
     });
 
@@ -3546,7 +3546,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
               if (_timerActive && _showFullScreenRestOverlay)
                 Positioned.fill(
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                     child: Container(
                       color: Colors.black.withOpacity(0.94),
                       child: SafeArea(

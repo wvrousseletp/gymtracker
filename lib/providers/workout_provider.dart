@@ -2639,18 +2639,31 @@ class WorkoutProvider extends ChangeNotifier {
   }
 
   // --- LIBRARY OPERATIONS ---
-  
-    LogExercise? getLastPerformance(String exerciseName) {
+
+  int _lastPerfCacheHistoryLen = -1;
+  String? _lastPerfCacheHeadId;
+  String? _lastPerfCacheTailId;
+  final Map<String, LogExercise> _lastPerfCache = {};
+
+  LogExercise? getLastPerformance(String exerciseName) {
     if (history.isEmpty) return null;
-    for (int i = history.length - 1; i >= 0; i--) {
-      final log = history[i];
-      for (final ex in log.exercises) {
-        if (ex.name == exerciseName) {
-          return ex;
+    final headId = history.first.id;
+    final tailId = history.last.id;
+    if (_lastPerfCacheHistoryLen != history.length ||
+        _lastPerfCacheHeadId != headId ||
+        _lastPerfCacheTailId != tailId) {
+      _lastPerfCache.clear();
+      for (int i = history.length - 1; i >= 0; i--) {
+        final log = history[i];
+        for (final ex in log.exercises) {
+          _lastPerfCache.putIfAbsent(ex.name, () => ex);
         }
       }
+      _lastPerfCacheHistoryLen = history.length;
+      _lastPerfCacheHeadId = headId;
+      _lastPerfCacheTailId = tailId;
     }
-    return null;
+    return _lastPerfCache[exerciseName];
   }
 
   void addLibraryExercise(String name, String muscle, String measurementType,

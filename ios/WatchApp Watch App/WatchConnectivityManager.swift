@@ -264,7 +264,7 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
             if let waterIntakeDate = data["waterIntakeDate"] as? String {
                 self.cache.setWaterDate(waterIntakeDate)
             }
-            WidgetCenter.shared.reloadAllTimelines()
+            self.cache.scheduleWidgetReload(immediate: false)
 
             let oldWorkout = self.activeWorkout
             var receivedActiveWorkout = false
@@ -354,7 +354,7 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
                     if let date = data["waterIntakeDate"] as? String {
                         self.cache.setWaterDate(date)
                     }
-                    WidgetCenter.shared.reloadAllTimelines()
+                    self.cache.scheduleWidgetReload(immediate: false)
 
                 case "clearActiveWorkout", "workoutFinished", "workoutCancelled", "workoutPostponed":
                     if !self.isLocalWorkout {
@@ -385,7 +385,7 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
                        let decoded = try? JSONDecoder().decode(WatchStreak.self, from: jsonData) {
                         self.streak = decoded
                         self.cache.setStreak(decoded)
-                        WidgetCenter.shared.reloadAllTimelines()
+                        self.cache.scheduleWidgetReload(immediate: false)
                     }
 
                 default:
@@ -979,7 +979,7 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
         self.waterIntakeCurrent = newAmountMl
         cache.setWaterIntakeCurrent(newAmountMl)
         
-        WidgetCenter.shared.reloadAllTimelines()
+        self.cache.scheduleWidgetReload(immediate: false)
         
         sendToiPhone([
             "action": "updateWaterIntake",
@@ -998,7 +998,7 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
             self.waterIntakeCurrent = 0
             cache.setWaterIntakeCurrent(0)
             cache.setWaterDate(todayStr)
-            WidgetCenter.shared.reloadAllTimelines()
+            self.cache.scheduleWidgetReload(immediate: false)
         }
     }
 

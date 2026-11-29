@@ -2315,7 +2315,7 @@ struct FloatingRestTimerView: View {
     let onMaximize: () -> Void
     @StateObject var connectivityManager = WatchConnectivityManager.shared
     @State private var timeRemaining: Int = 0
-    @State private var timer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+    @State private var timer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
 
     var body: some View {
         HStack(spacing: 6) {

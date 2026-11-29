@@ -9,7 +9,7 @@ struct RestTimerView: View {
     @StateObject var connectivityManager = WatchConnectivityManager.shared
     @State private var timeRemaining: Int = 0
     @State private var didAutoSkip = false
-    @State private var timer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+    @State private var timer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
     
     @State private var pulseScale: CGFloat = 1.0
     @State private var pulseOpacity: Double = 0.5
@@ -25,12 +25,13 @@ struct RestTimerView: View {
     }
 
     var body: some View {
+        let lowPower = WatchBatterySaverManager.shared.isBatterySaverEnabled
         ZStack {
             // Fundo escuro premium (Black)
             Color.black.ignoresSafeArea()
 
-            // Efeito de brilho radial sutil
-            if !isLuminanceReduced {
+            // Efeito de brilho radial sutil (desativado em pulso abaixado ou economia de bateria)
+            if !isLuminanceReduced && !lowPower {
                 RadialGradient(
                     colors: [themeColor.opacity(0.15), Color.black],
                     center: .center,
@@ -65,15 +66,9 @@ struct RestTimerView: View {
                         ),
                         style: StrokeStyle(lineWidth: 4, lineCap: .round)
                     )
-                    .rotationEffect(Angle(degrees: -90 + rotationAngle))
+                    .rotationEffect(Angle(degrees: -90))
                     .padding(4)
-                    .shadow(color: themeColor.opacity(0.5), radius: 6)
-                    .animation(.linear(duration: 0.5), value: timeRemaining)
-                    .onAppear {
-                        withAnimation(.linear(duration: Double(restTimer.totalSeconds)).repeatForever(autoreverses: false)) {
-                            rotationAngle = 360
-                        }
-                    }
+                    .animation(.linear(duration: 0.9), value: timeRemaining)
             }
 
             VStack(spacing: 0) {
