@@ -274,8 +274,8 @@ class WatchDataCache {
 
         for routine in routines {
             for ex in routine.exercises {
-                let resolvedName = libById[ex.exerciseId]?.name ?? ex.exerciseName ?? ""
-                let key = resolvedName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard let resolvedName = libById[ex.exerciseId]?.name else { continue }
+                let key = resolvedName.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).lowercased()
                 guard !key.isEmpty, perfMap[key] == nil, (ex.weight > 0 || ex.reps > 0) else { continue }
                 perfMap[key] = ["weight": ex.weight, "reps": Double(ex.reps)]
                 changed = true
