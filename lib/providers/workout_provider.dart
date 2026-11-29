@@ -911,7 +911,6 @@ class WorkoutProvider extends ChangeNotifier {
     final int initReps = lastPerf?.reps ?? current.reps;
 
     exercises[exIdx] = ActiveExercise(
-      instanceId: current.instanceId,
       id: replacement.id,
       name: replacement.name,
       muscle: replacement.muscle,
