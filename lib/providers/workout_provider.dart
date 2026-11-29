@@ -888,6 +888,40 @@ class WorkoutProvider extends ChangeNotifier {
     _save();
   }
 
+  /// Troca um exercício do treino ativo por outro da biblioteca (só nesta sessão, sem alterar a ficha base).
+  void swapActiveExercise(int exIdx, LibraryExercise replacement) {
+    final active = activeWorkout;
+    if (active == null || exIdx < 0 || exIdx >= active.exercises.length) return;
+    final exercises = List<ActiveExercise>.from(active.exercises);
+    final current = exercises[exIdx];
+    final lastPerf = getLastPerformance(replacement.name);
+    final double initWeight = lastPerf?.weight ?? 0.0;
+    final int initReps = lastPerf?.reps ?? current.reps;
+
+    exercises[exIdx] = ActiveExercise(
+      instanceId: current.instanceId,
+      id: replacement.id,
+      name: replacement.name,
+      muscle: replacement.muscle,
+      sets: current.sets,
+      reps: initReps,
+      rest: current.rest,
+      weight: initWeight,
+      setsState: List<bool>.filled(current.sets, false),
+      measurementType: replacement.measurementType,
+      executionType: replacement.executionType,
+      performedCardios: List<PerformedCardio?>.filled(current.sets, null),
+      failureReport: List<bool>.filled(current.sets, false),
+      failureReps: List<int?>.filled(current.sets, null),
+      isStationary: replacement.isStationary,
+      isUnilateral: replacement.isUnilateral,
+      supersetId: current.supersetId,
+    );
+
+    activeWorkout = active.copyWith(exercises: exercises);
+    _save();
+  }
+
   /// Calcula o tempo de descanso adaptativo considerando tipo de série (Aquecimento 'W'),
   /// falha concêntrica, RIR 0 e RPE máximo.
   int computeAdaptiveRestSeconds(

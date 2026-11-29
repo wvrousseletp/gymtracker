@@ -3221,11 +3221,11 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                     ),
                   ),
 
-                  // Micro-barra de Progresso Segmentada dos Exercícios (3px de altura)
+                  // Micro-barra de Progresso Segmentada Clicável (toque para pular direto ao exercício)
                   if (exercises.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 4),
+                          horizontal: 16, vertical: 2),
                       child: Row(
                         children: List.generate(exercises.length, (index) {
                           final isCurrent = _currentExIdx == index;
@@ -3235,21 +3235,39 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                                       .setsState
                                       .every((done) => done));
                           return Expanded(
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 300),
-                              margin: const EdgeInsets.symmetric(horizontal: 2),
-                              height: 3,
-                              decoration: BoxDecoration(
-                                color: isCurrent
-                                    ? accentColor
-                                    : isCompleted
-                                        ? accentColor.withOpacity(0.4)
-                                        : (Theme.of(context).brightness ==
-                                                    Brightness.dark
-                                                ? Colors.white
-                                                : Colors.black)
-                                            .withOpacity(0.12),
-                                borderRadius: BorderRadius.circular(2),
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                final targetGroup = _groupIndexForExercise(index);
+                                setState(() => _currentExIdx = index);
+                                widget.provider.setCurrentExerciseIndex(index);
+                                if (_pageController.hasClients) {
+                                  _pageController.animateToPage(
+                                    targetGroup,
+                                    duration: const Duration(milliseconds: 240),
+                                    curve: Curves.easeOutCubic,
+                                  );
+                                }
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 260),
+                                  height: isCurrent ? 5 : 3.5,
+                                  decoration: BoxDecoration(
+                                    color: isCurrent
+                                        ? accentColor
+                                        : isCompleted
+                                            ? accentColor.withOpacity(0.45)
+                                            : (Theme.of(context).brightness ==
+                                                        Brightness.dark
+                                                    ? Colors.white
+                                                    : Colors.black)
+                                                .withOpacity(0.14),
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                ),
                               ),
                             ),
                           );
@@ -3987,39 +4005,21 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                             ),
                           ),
                         ),
-                        IconButton(
-                          icon: Icon(Icons.more_vert,
-                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)), size: 20),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                          onPressed: () => _showExerciseOptionsBottomSheet(
-                              context, widget.provider, ex, exIdx, accentColor),
+                        SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: IconButton(
+                            icon: Icon(Icons.more_vert,
+                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)), size: 20),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            onPressed: () => _showExerciseOptionsBottomSheet(
+                                context, widget.provider, ex, exIdx, accentColor),
+                          ),
                         ),
                       ],
                     ),
-                    if (widget
-                            .provider.state?.exerciseNotes[ex.id]?.isNotEmpty ==
-                        true) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Icon(Icons.edit_note, color: accentColor, size: 14),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              widget.provider.state!.exerciseNotes[ex.id]!,
-                              style: TextStyle(
-                                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : const Color(0xFF3C3C43)),
-                                  fontSize: 12,
-                                  fontStyle: FontStyle.italic),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Row(
                       children: [
                         Container(
@@ -4029,7 +4029,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                             color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.06),
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(
-                                color: Colors.white.withOpacity(0.1)),
+                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08)),
                           ),
                           child: Text(
                             ex.muscle.toUpperCase(),
@@ -4052,6 +4052,39 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                         ],
                       ],
                     ),
+                    Builder(builder: (context) {
+                      final customNote = widget.provider.state?.exerciseNotes[ex.id]?.trim();
+                      final libNote = widget.provider.state?.library
+                          .where((l) => l.id == ex.id)
+                          .firstOrNull
+                          ?.notes
+                          ?.trim();
+                      final displayNote = (customNote != null && customNote.isNotEmpty)
+                          ? customNote
+                          : (libNote != null && libNote.isNotEmpty ? libNote : null);
+                      if (displayNote == null) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Row(
+                          children: [
+                            Icon(Icons.edit_note_rounded, color: accentColor, size: 14),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                displayNote,
+                                style: TextStyle(
+                                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : const Color(0xFF48484A)),
+                                  fontSize: 11.5,
+                                  fontStyle: FontStyle.italic,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
                   ],
                 ),
               ),
@@ -4281,6 +4314,9 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                     onTypeChanged: (newType) {
                       widget.provider.updateExerciseSetType(exIdx, setIdx, newType);
                     },
+                    onRirChanged: (newRir) {
+                      widget.provider.updateExerciseRir(exIdx, setIdx, newRir);
+                    },
                     onFailureTap: () {
                       widget.provider.completeSet(
                         exIdx,
@@ -4351,14 +4387,121 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
               ),
               ListTile(
                 leading: Icon(Icons.edit_note, color: accentColor),
-                title: const Text("Anotações do Exercício",
+                title: Text("Anotações do Exercício",
                     style: TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.bold)),
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)), fontWeight: FontWeight.bold)),
                 subtitle: Text("Salvo globalmente para este exercício",
                     style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)), fontSize: 12)),
                 onTap: () {
                   Navigator.pop(ctx);
                   _showExerciseNotesDialog(context, provider, ex);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.swap_horiz_rounded, color: Colors.purpleAccent),
+                title: Text("Trocar Exercício",
+                    style: TextStyle(
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)),
+                        fontWeight: FontWeight.bold)),
+                subtitle: Text("Substituir por outro de ${ex.muscle} só neste treino",
+                    style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)), fontSize: 12)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  final isDarkModal = Theme.of(context).brightness == Brightness.dark;
+                  final library = provider.state?.library ?? [];
+                  final sameMuscle = library
+                      .where((l) => l.muscle.toLowerCase() == ex.muscle.toLowerCase() && l.id != ex.id)
+                      .toList()
+                    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+                  final options = sameMuscle.isNotEmpty
+                      ? sameMuscle
+                      : library.where((l) => l.id != ex.id).toList();
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: isDarkModal ? const Color(0xFF1C1C1E) : Colors.white,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+                    ),
+                    builder: (swapCtx) => DraggableScrollableSheet(
+                      initialChildSize: 0.6,
+                      maxChildSize: 0.85,
+                      minChildSize: 0.35,
+                      expand: false,
+                      builder: (_, scrollCtrl) => Column(
+                        children: [
+                          Container(
+                            margin: const EdgeInsets.symmetric(vertical: 10),
+                            width: 36,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: (isDarkModal ? Colors.white : Colors.black).withOpacity(0.18),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.swap_horiz_rounded, color: Colors.purpleAccent, size: 20),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    "Trocar ${ex.name} (${ex.muscle})",
+                                    style: TextStyle(
+                                      color: isDarkModal ? Colors.white : const Color(0xFF1C1C1E),
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: ListView.builder(
+                              controller: scrollCtrl,
+                              itemCount: options.length,
+                              itemBuilder: (_, idx) {
+                                final alt = options[idx];
+                                return ListTile(
+                                  leading: CircleAvatar(
+                                    radius: 16,
+                                    backgroundColor: accentColor.withOpacity(0.14),
+                                    child: Icon(Icons.fitness_center_rounded, color: accentColor, size: 15),
+                                  ),
+                                  title: Text(
+                                    alt.name,
+                                    style: TextStyle(
+                                      color: isDarkModal ? Colors.white : const Color(0xFF1C1C1E),
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    alt.executionType != null && alt.executionType!.isNotEmpty
+                                        ? "${alt.muscle} • ${alt.executionType}"
+                                        : alt.muscle,
+                                    style: TextStyle(
+                                      color: isDarkModal ? Colors.white54 : const Color(0xFF6E6E73),
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                  onTap: () {
+                                    HapticFeedback.mediumImpact();
+                                    provider.swapActiveExercise(exIdx, alt);
+                                    Navigator.pop(swapCtx);
+                                  },
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
                 },
               ),
               if (provider.workoutProvider

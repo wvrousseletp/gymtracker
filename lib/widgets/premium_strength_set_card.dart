@@ -501,87 +501,292 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                 ),
                 const SizedBox(height: 14),
 
-                // Reps and Weight Values (Tap to Edit)
-                InkWell(
-                  onTap: widget.onEditTap,
-                  borderRadius: BorderRadius.circular(18),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        vertical: 14, horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.04),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08),
+                // Reps, Weight (or Bodyweight) and tappable RIR Values
+                Builder(builder: (context) {
+                  final bool isBodyweight = !isTime &&
+                      weight <= 0 &&
+                      (widget.ghostSet == null || widget.ghostSet!.weight <= 0);
+                  final dividerColor =
+                      (isDark ? Colors.white : Colors.black).withOpacity(0.10);
+
+                  void openRirPicker() {
+                    if (widget.onRirChanged == null) {
+                      widget.onEditTap();
+                      return;
+                    }
+                    HapticFeedback.selectionClick();
+                    showModalBottomSheet(
+                      context: context,
+                      backgroundColor:
+                          isDark ? const Color(0xFF1C1C1E) : Colors.white,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.vertical(top: Radius.circular(20)),
                       ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            _buildBigValue(
-                              value: "$reps",
-                              unit: isTime ? "segundos" : "repetições",
-                              isActive: true,
+                      builder: (ctx) {
+                        final options = const [
+                          (0, "RIR 0", "No limite (+30s descanso)"),
+                          (1, "RIR 1", "Quase no limite"),
+                          (2, "RIR 2", "Bom esforço"),
+                          (3, "RIR 3+", "Série confortável"),
+                        ];
+                        return SafeArea(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Center(
+                                  child: Container(
+                                    width: 36,
+                                    height: 4,
+                                    decoration: BoxDecoration(
+                                      color: (isDark
+                                              ? Colors.white
+                                              : Colors.black)
+                                          .withOpacity(0.18),
+                                      borderRadius: BorderRadius.circular(2),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  "Repetições na Reserva (RIR)",
+                                  style: TextStyle(
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF1C1C1E),
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: options.map((opt) {
+                                    final selected = currentRir == opt.$1;
+                                    return InkWell(
+                                      borderRadius: BorderRadius.circular(12),
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        widget.onRirChanged!(opt.$1);
+                                        Navigator.pop(ctx);
+                                      },
+                                      child: Container(
+                                        width: (MediaQuery.of(ctx).size.width -
+                                                40) /
+                                            2,
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 12, vertical: 10),
+                                        decoration: BoxDecoration(
+                                          color: selected
+                                              ? widget.accentColor
+                                                  .withOpacity(0.16)
+                                              : (isDark
+                                                      ? Colors.white
+                                                      : Colors.black)
+                                                  .withOpacity(0.05),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          border: Border.all(
+                                            color: selected
+                                                ? widget.accentColor
+                                                : (isDark
+                                                        ? Colors.white
+                                                        : Colors.black)
+                                                    .withOpacity(0.08),
+                                          ),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              opt.$2,
+                                              style: TextStyle(
+                                                color: selected
+                                                    ? widget.accentColor
+                                                    : (isDark
+                                                        ? Colors.white
+                                                        : const Color(
+                                                            0xFF1C1C1E)),
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            ),
+                                            Text(
+                                              opt.$3,
+                                              style: TextStyle(
+                                                color: isDark
+                                                    ? Colors.white54
+                                                    : const Color(0xFF6E6E73),
+                                                fontSize: 10,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                                if (currentRir != null) ...[
+                                  const SizedBox(height: 8),
+                                  TextButton(
+                                    onPressed: () {
+                                      widget.onRirChanged!(null);
+                                      Navigator.pop(ctx);
+                                    },
+                                    child: Text(
+                                      "Limpar RIR",
+                                      style: TextStyle(
+                                        color: isDark
+                                            ? Colors.white54
+                                            : const Color(0xFF6E6E73),
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                            if (widget.ghostSet != null) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                isTime 
-                                  ? "Último: ${widget.ghostSet!.reps}s"
-                                  : "Último: ${widget.ghostSet!.reps}",
-                                style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)).withOpacity(0.4), fontSize: 10, fontWeight: FontWeight.bold),
-                              ),
-                            ]
-                          ],
-                        ),
-                        if (!isTime || weight > 0) ...[
-                          Container(
-                            width: 1,
-                            height: 48,
-                            color: Colors.white.withOpacity(0.12),
                           ),
+                        );
+                      },
+                    );
+                  }
+
+                  return InkWell(
+                    onTap: widget.onEditTap,
+                    borderRadius: BorderRadius.circular(18),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 14, horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: (isDark ? Colors.white : Colors.black)
+                            .withOpacity(0.035),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: (isDark ? Colors.white : Colors.black)
+                              .withOpacity(0.07),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
                           Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               _buildBigValue(
-                                value: weight > 0
-                                    ? weight.toStringAsFixed(1).replaceAll('.0', '')
-                                    : "-",
-                                unit: "quilogramas (kg)",
+                                value: "$reps",
+                                unit: isTime ? "segundos" : "repetições",
                                 isActive: true,
                               ),
                               if (widget.ghostSet != null) ...[
                                 const SizedBox(height: 4),
                                 Text(
-                                  "Último: ${widget.ghostSet!.weight.toStringAsFixed(1).replaceAll('.0', '')}kg",
-                                  style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)).withOpacity(0.4), fontSize: 10, fontWeight: FontWeight.bold),
+                                  isTime
+                                      ? "Último: ${widget.ghostSet!.reps}s"
+                                      : "Último: ${widget.ghostSet!.reps}",
+                                  style: TextStyle(
+                                      color: (isDark
+                                              ? Colors.white
+                                              : const Color(0xFF1C1C1E))
+                                          .withOpacity(0.45),
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold),
                                 ),
                               ]
                             ],
                           ),
+                          if (!isTime || weight > 0) ...[
+                            Container(width: 1, height: 48, color: dividerColor),
+                            if (isBodyweight)
+                              Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.accessibility_new_rounded,
+                                    color: widget.accentColor,
+                                    size: 26,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    "PESO CORP.",
+                                    style: TextStyle(
+                                      color: (isDark
+                                              ? Colors.white
+                                              : const Color(0xFF1C1C1E))
+                                          .withOpacity(0.55),
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.7,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  _buildBigValue(
+                                    value: weight > 0
+                                        ? weight
+                                            .toStringAsFixed(1)
+                                            .replaceAll('.0', '')
+                                        : "-",
+                                    unit: "quilogramas (kg)",
+                                    isActive: true,
+                                  ),
+                                  if (widget.ghostSet != null &&
+                                      widget.ghostSet!.weight > 0) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      "Último: ${widget.ghostSet!.weight.toStringAsFixed(1).replaceAll('.0', '')}kg",
+                                      style: TextStyle(
+                                          color: (isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF1C1C1E))
+                                              .withOpacity(0.45),
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold),
+                                    ),
+                                  ]
+                                ],
+                              ),
+                          ],
+                          Container(width: 1, height: 48, color: dividerColor),
+                          GestureDetector(
+                            onTap: openRirPicker,
+                            behavior: HitTestBehavior.opaque,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  _buildBigValue(
+                                    value: currentRir?.toString() ?? "-",
+                                    unit: "RIR ▾",
+                                    isActive: true,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.edit_outlined,
+                            color: (isDark
+                                    ? Colors.white
+                                    : const Color(0xFF1C1C1E))
+                                .withOpacity(0.32),
+                            size: 17,
+                          ),
                         ],
-                        Container(
-                          width: 1,
-                          height: 48,
-                          color: Colors.white.withOpacity(0.12),
-                        ),
-                        _buildBigValue(
-                          value: currentRir?.toString() ?? "-",
-                          unit: "RIR",
-                          isActive: true,
-                        ),
-                        Icon(
-                          Icons.edit_outlined,
-                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)).withOpacity(0.3),
-                          size: 18,
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                }),
                 if (widget.onSaveValues != null) ...[
                   const SizedBox(height: 10),
                   Builder(builder: (context) {
@@ -591,6 +796,9 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                         (isDark ? Colors.white : Colors.black).withOpacity(0.06);
                     final chipText =
                         isDark ? Colors.white70 : const Color(0xFF3C3C43);
+                    final bool isBodyweight = !isTime &&
+                        weight <= 0 &&
+                        (widget.ghostSet == null || widget.ghostSet!.weight <= 0);
 
                     final double? prevWeight = widget.setIndex > 0
                         ? ((widget.ex.weightsPerSet != null &&
@@ -658,20 +866,26 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                             ],
                           ),
                           if (!isTime || weight > 0)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                stepBtn("-2.5kg", () {
-                                  widget.onSaveValues!(
-                                      (weight - 2.5).clamp(0.0, 999.0), reps);
-                                }),
-                                const SizedBox(width: 4),
-                                stepBtn("+2.5kg", () {
-                                  widget.onSaveValues!(
-                                      (weight + 2.5).clamp(0.0, 999.0), reps);
-                                }),
-                              ],
-                            ),
+                            isBodyweight
+                                ? stepBtn("+ Carga", () {
+                                    widget.onSaveValues!(5.0, reps);
+                                  })
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      stepBtn("-2.5kg", () {
+                                        widget.onSaveValues!(
+                                            (weight - 2.5).clamp(0.0, 999.0),
+                                            reps);
+                                      }),
+                                      const SizedBox(width: 4),
+                                      stepBtn("+2.5kg", () {
+                                        widget.onSaveValues!(
+                                            (weight + 2.5).clamp(0.0, 999.0),
+                                            reps);
+                                      }),
+                                    ],
+                                  ),
                           if (prevWeight != null &&
                               prevReps != null &&
                               (prevWeight > 0 || prevReps > 0))
