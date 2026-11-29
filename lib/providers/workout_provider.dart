@@ -304,6 +304,18 @@ class WorkoutProvider extends ChangeNotifier {
       if (list.isEmpty) return [];
       if (settings.continuousListRestDate == _todayDateKey()) return [];
       final idx = settings.continuousListCurrentIndex % list.length;
+
+      if (continuousBlocks.isNotEmpty) {
+        int offset = 0;
+        for (final block in continuousBlocks) {
+          if (block.routineIds.isEmpty) continue;
+          if (idx >= offset && idx < offset + block.routineIds.length) {
+            return List<String>.from(block.routineIds);
+          }
+          offset += block.routineIds.length;
+        }
+      }
+
       return [list[idx]];
     } else if (mode == OrganizationMode.weeklyGoals) {
       final list = planner['weekly'] ?? [];

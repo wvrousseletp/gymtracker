@@ -542,10 +542,29 @@ class WatchService {
           : (planner['continuous'] ?? []);
       if (list.isEmpty) return [];
       final idx = settings.continuousListCurrentIndex % list.length;
-      final targetId = list[idx];
-      // Itens exercise: não são suportados pelo fluxo de treino do Watch
-      if (targetId.startsWith('exercise:')) return [];
-      return routines.where((r) => targetId == r.id || targetId == "routine:${r.id}").toList();
+
+      List<String> targetIds = [list[idx]];
+      if (continuousBlocks.isNotEmpty) {
+        int offset = 0;
+        for (final block in continuousBlocks) {
+          if (block.routineIds.isEmpty) continue;
+          if (idx >= offset && idx < offset + block.routineIds.length) {
+            targetIds = block.routineIds;
+            break;
+          }
+          offset += block.routineIds.length;
+        }
+      }
+
+      final List<Routine> resolved = [];
+      for (final targetId in targetIds) {
+        if (targetId.startsWith('exercise:')) continue;
+        final match = routines
+            .where((r) => targetId == r.id || targetId == "routine:${r.id}")
+            .firstOrNull;
+        if (match != null) resolved.add(match);
+      }
+      return resolved;
     } else if (mode == OrganizationMode.weeklyGoals) {
       final list = planner['weekly'] ?? [];
       final completed = streak.completedThisWeekRoutines;

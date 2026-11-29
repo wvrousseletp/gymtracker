@@ -1130,7 +1130,12 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   return false;
                 }
               }).toList();
-              final isContinuousDoneToday = isContinuousMode && !isRestDay && todayCompletedLogs.isNotEmpty;
+              final bool blockPartiallyDoneToday = plannedRoutines
+                  .any((r) => _isRoutineCompletedToday(r.name, provider.history));
+              final isContinuousDoneToday = isContinuousMode &&
+                  !isRestDay &&
+                  todayCompletedLogs.isNotEmpty &&
+                  !blockPartiallyDoneToday;
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
