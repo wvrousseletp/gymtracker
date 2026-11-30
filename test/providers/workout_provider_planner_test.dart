@@ -102,7 +102,7 @@ void main() {
           ['routine:r1', 'routine:r2', 'exercise:e9:3']);
     });
 
-    test('todayPlannedItems retorna item do índice atual no modo contínuo', () {
+    test('todayPlannedItems retorna o bloco inteiro do índice atual no modo contínuo', () {
       provider.settings = provider.settings.copyWith(
         organizationMode: OrganizationMode.continuousList,
         continuousListCurrentIndex: 1,
@@ -113,7 +113,8 @@ void main() {
       provider.addRoutineToContinuousBlock(blockId, 'routine:r2');
       provider.addRoutineToContinuousBlock(blockId, 'routine:r3');
 
-      expect(provider.todayPlannedItems, ['routine:r2']);
+      expect(provider.todayPlannedItems,
+          ['routine:r1', 'routine:r2', 'routine:r3']);
     });
 
     test('todayPlannedItems retorna vazio quando hoje é descanso', () {
