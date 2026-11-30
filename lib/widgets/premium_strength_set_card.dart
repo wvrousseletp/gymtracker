@@ -524,7 +524,7 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                             BorderRadius.vertical(top: Radius.circular(20)),
                       ),
                       builder: (ctx) {
-                        final options = const [
+                        const options = [
                           (0, "RIR 0", "No limite (+30s descanso)"),
                           (1, "RIR 1", "Quase no limite"),
                           (2, "RIR 2", "Bom esforço"),
