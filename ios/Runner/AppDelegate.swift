@@ -605,7 +605,20 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
       guard let self = self else { return }
       
       switch action {
-      case "startWorkout":
+      case "startWorkout", "startSingleExercise":
+        // A Watch start request delivered late (queued while the iPhone was unreachable) is
+        // stale: the Watch has already started that workout locally and will sync it when done.
+        if let requestedAt = data["requestedAt"] as? Double,
+           Date().timeIntervalSince1970 - requestedAt > 60 {
+          print("[AppDelegate] Ignoring stale Watch \(action) request")
+          break
+        }
+        if action == "startSingleExercise" {
+          if let exerciseId = data["exerciseId"] as? String {
+            self.invokeOrQueue(method: "startSingleExercise", arguments: exerciseId)
+          }
+          break
+        }
         if let routineId = data["routineId"] as? String {
           var args: [String: Any] = ["routineId": routineId]
           if let custom = data["customExercises"] {
@@ -746,10 +759,6 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
             "weight": weight,
             "reps": reps
           ])
-        }
-      case "startSingleExercise":
-        if let exerciseId = data["exerciseId"] as? String {
-          self.invokeOrQueue(method: "startSingleExercise", arguments: exerciseId)
         }
       case "completeWorkout":
         self.clearRestTimerNotification()

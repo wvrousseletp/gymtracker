@@ -47,6 +47,10 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
 
     private var session: WCSession?
     private var pendingHandoffToPhone = false
+    /// Timeout that starts the workout locally if the iPhone doesn't confirm a Watch-initiated start.
+    private var pendingStartFallback: DispatchWorkItem?
+    /// When the Watch asked the iPhone to start a workout (used to adopt a late iPhone confirmation).
+    private var awaitingPhoneStartSince: Date?
     
     private let cache = WatchDataCache.shared
     private let localWorkoutManager = WatchLocalWorkoutManager.shared
@@ -270,7 +274,23 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
             var receivedActiveWorkout = false
 
             // 3. Process active workout / clear active workout
-            if !self.isLocalWorkout || self.pendingHandoffToPhone {
+            // 3.0 A Watch-initiated start fell back to local mode because the iPhone took too long.
+            // If the iPhone's workout for that same request shows up late, adopt it (only a fresh
+            // activeWorkout — never a stale clear flag from the cached application context).
+            if self.isLocalWorkout, let requestedAt = self.awaitingPhoneStartSince,
+               Date().timeIntervalSince(requestedAt) < 60,
+               let jsonString = data["activeWorkout"] as? String,
+               let jsonData = jsonString.data(using: .utf8),
+               let decoded = try? JSONDecoder().decode(WatchActiveWorkoutState.self, from: jsonData),
+               !decoded.postponed,
+               Double(decoded.startTime) / 1000.0 >= requestedAt.timeIntervalSince1970 - 30 {
+                self.awaitingPhoneStartSince = nil
+                self.isLocalWorkout = false
+                self.cache.setLocalWorkout(false)
+                self.activeWorkout = decoded
+                self.cache.setLocalWorkoutState(decoded)
+                WatchLogger.connectivity.info("iPhone confirmed Watch-started workout late — switched from local to synced mode")
+            } else if !self.isLocalWorkout || self.pendingHandoffToPhone {
                 if let jsonString = data["activeWorkout"] as? String,
                    let jsonData = jsonString.data(using: .utf8) {
                     do {
@@ -278,9 +298,15 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
                         self.activeWorkout = decoded
                         self.cache.setLocalWorkoutState(decoded)
                         receivedActiveWorkout = true
+                        if !decoded.postponed, self.pendingStartFallback != nil {
+                            self.pendingStartFallback?.cancel()
+                            self.pendingStartFallback = nil
+                            self.awaitingPhoneStartSince = nil
+                        }
                         if self.pendingHandoffToPhone {
                             self.pendingHandoffToPhone = false
                             self.isLocalWorkout = false
+                            self.cache.setLocalWorkout(false)
                         }
                     } catch {
                         WatchLogger.connectivity.error("Error decoding active workout: \(error.localizedDescription)")
@@ -492,23 +518,16 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
             guard let self = self else { return }
             var msg: [String: Any] = [
                 "action": "startWorkout",
-                "routineId": routineId
+                "routineId": routineId,
+                "requestedAt": Date().timeIntervalSince1970
             ]
             if let custom = customExercises {
                 msg["customExercises"] = custom
             }
-            if self.isReachable {
-                self.sendToiPhone(msg)
-            } else {
-                self.isLocalWorkout = true
-                if let workout = self.localWorkoutManager.startLocalWorkout(routineId: routineId, customExercises: customExercises, routines: self.routines, library: self.library) {
-                    self.activeWorkout = workout
-                } else {
-                    WorkoutManager.shared.endWorkout(save: false)
-                }
+            self.requestPhoneStartOrFallback(msg) { [weak self] in
+                guard let self = self else { return nil }
+                return self.localWorkoutManager.startLocalWorkout(routineId: routineId, customExercises: customExercises, routines: self.routines, library: self.library)
             }
-            // Guaranteed delivery when iPhone is in background (mirrors Fitness handoff).
-            self.session?.transferUserInfo(msg)
         }
     }
 
@@ -522,19 +541,63 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             guard let self = self else { return }
-            let msg: [String: Any] = ["action": "startSingleExercise", "exerciseId": exerciseId]
-            if self.isReachable {
-                self.sendToiPhone(msg)
-            } else {
-                self.isLocalWorkout = true
-                if let workout = self.localWorkoutManager.startLocalSingleExercise(exerciseId: exerciseId, library: self.library) {
-                    self.activeWorkout = workout
-                } else {
-                    WorkoutManager.shared.endWorkout(save: false)
-                }
+            let msg: [String: Any] = [
+                "action": "startSingleExercise",
+                "exerciseId": exerciseId,
+                "requestedAt": Date().timeIntervalSince1970
+            ]
+            self.requestPhoneStartOrFallback(msg) { [weak self] in
+                guard let self = self else { return nil }
+                return self.localWorkoutManager.startLocalSingleExercise(exerciseId: exerciseId, library: self.library)
             }
-            self.session?.transferUserInfo(msg)
         }
+    }
+
+    /// Asks the iPhone to start the workout, but never lets the Watch hang on "Iniciando Treino…".
+    /// If the iPhone is unreachable, or doesn't answer with the active workout within a few seconds
+    /// (app suspended/killed, Flutter engine not ready, message lost), the workout starts locally on
+    /// the Watch right away. A late iPhone confirmation is adopted in `handleIncomingData`.
+    private func requestPhoneStartOrFallback(_ msg: [String: Any], startLocal: @escaping () -> WatchActiveWorkoutState?) {
+        pendingStartFallback?.cancel()
+        pendingStartFallback = nil
+
+        let fallbackToLocal: () -> Void = { [weak self] in
+            guard let self = self else { return }
+            self.pendingStartFallback = nil
+            // iPhone already answered — nothing to do.
+            if let active = self.activeWorkout, !active.postponed { return }
+            self.isLocalWorkout = true
+            if let workout = startLocal() {
+                self.activeWorkout = workout
+            } else {
+                self.isLocalWorkout = false
+                self.awaitingPhoneStartSince = nil
+                WorkoutManager.shared.endWorkout(save: false)
+            }
+        }
+
+        guard isReachable, let session = session else {
+            // Offline: start locally immediately. The finished workout is synced to the iPhone
+            // later through the offline queue, so we must NOT also queue a start request
+            // (that used to create a duplicate "phantom" workout on the iPhone).
+            awaitingPhoneStartSince = nil
+            fallbackToLocal()
+            return
+        }
+
+        awaitingPhoneStartSince = Date()
+        session.sendMessage(msg, replyHandler: nil) { [weak self] error in
+            WatchLogger.connectivity.warning("startWorkout sendMessage failed (\(error.localizedDescription)) – starting locally")
+            DispatchQueue.main.async {
+                guard let self = self, self.pendingStartFallback != nil else { return }
+                self.pendingStartFallback?.cancel()
+                fallbackToLocal()
+            }
+        }
+
+        let work = DispatchWorkItem(block: fallbackToLocal)
+        pendingStartFallback = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
     }
 
     func toggleSet(exerciseIndex: Int, setIndex: Int, isDone: Bool, isFailure: Bool, failureRep: Int?, distance: Double?, duration: Int?) {
@@ -1487,6 +1550,7 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
         
         self.activeWorkout = nil
         isLocalWorkout = false
+        awaitingPhoneStartSince = nil
         
         WorkoutManager.shared.endWorkout(save: true)
         
@@ -1497,6 +1561,7 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
         localWorkoutManager.clearLocalWorkout()
         activeWorkout = nil
         isLocalWorkout = false
+        awaitingPhoneStartSince = nil
         WorkoutManager.shared.endWorkout(save: false)
     }
 
