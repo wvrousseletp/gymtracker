@@ -2830,6 +2830,8 @@ class WorkoutProvider extends ChangeNotifier {
       {bool isStationary = false, bool isUnilateral = false}) {
     final idx = library.indexWhere((e) => e.id == id);
     if (idx != -1) {
+      // New list instance so selectors listening to `library` rebuild.
+      library = List<LibraryExercise>.from(library);
       library[idx] = LibraryExercise(
         id: id,
         name: name,

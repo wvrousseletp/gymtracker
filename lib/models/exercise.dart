@@ -96,6 +96,42 @@ class RoutineExercise {
     this.isUnilateral = false,
   });
 
+  RoutineExercise copyWith({
+    int? sets,
+    int? reps,
+    int? rest,
+    double? weight,
+    List<double>? weightsPerSet,
+    List<int>? repsPerSet,
+    List<String>? setTypes,
+    List<int?>? rirPerSet,
+    bool? isCardio,
+    bool? allowCardioSets,
+    String? supersetId,
+    bool clearSupersetId = false,
+    bool clearWeightsPerSet = false,
+    bool clearRepsPerSet = false,
+    bool? isUnilateral,
+  }) {
+    return RoutineExercise(
+      id: id,
+      exerciseId: exerciseId,
+      sets: sets ?? this.sets,
+      reps: reps ?? this.reps,
+      rest: rest ?? this.rest,
+      weight: weight ?? this.weight,
+      weightsPerSet:
+          clearWeightsPerSet ? null : (weightsPerSet ?? this.weightsPerSet),
+      repsPerSet: clearRepsPerSet ? null : (repsPerSet ?? this.repsPerSet),
+      setTypes: setTypes ?? this.setTypes,
+      rirPerSet: rirPerSet ?? this.rirPerSet,
+      isCardio: isCardio ?? this.isCardio,
+      allowCardioSets: allowCardioSets ?? this.allowCardioSets,
+      supersetId: clearSupersetId ? null : (supersetId ?? this.supersetId),
+      isUnilateral: isUnilateral ?? this.isUnilateral,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'exerciseId': exerciseId,

@@ -141,6 +141,8 @@ class RoutinesTab extends StatelessWidget {
     final provider = context.select<WorkoutProvider, WorkoutProvider>((p) => p);
     final routines =
         context.select<WorkoutProvider, List<Routine>>((p) => p.routines);
+    // Rebuild cards when library exercises are renamed/edited too.
+    context.select<WorkoutProvider, List<LibraryExercise>>((p) => p.library);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -494,8 +496,18 @@ class RoutinesTab extends StatelessWidget {
       isScrollControlled: true,
       enableDrag: false,
       isDismissible: false,
-      builder: (context) =>
-          RoutineFormSheet(provider: provider, existing: existing),
+      // Own ScaffoldMessenger so feedback (e.g. "código copiado", validation
+      // errors) shows on top of the sheet instead of hidden behind it.
+      builder: (context) => ScaffoldMessenger(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          resizeToAvoidBottomInset: false,
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: RoutineFormSheet(provider: provider, existing: existing),
+          ),
+        ),
+      ),
     );
   }
 
@@ -654,21 +666,9 @@ class RoutineFormSheet extends StatefulWidget {
 class _RoutineFormSheetState extends State<RoutineFormSheet> {
 
 RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
-  return RoutineExercise(
-    id: ex.id,
-    exerciseId: ex.exerciseId,
-    sets: ex.sets,
-    reps: ex.reps,
-    rest: ex.rest,
-    weight: ex.weight,
-    weightsPerSet: ex.weightsPerSet != null ? List.from(ex.weightsPerSet!) : null,
-    repsPerSet: ex.repsPerSet != null ? List.from(ex.repsPerSet!) : null,
-    setTypes: ex.setTypes != null ? List.from(ex.setTypes!) : null,
-    rirPerSet: ex.rirPerSet != null ? List.from(ex.rirPerSet!) : null,
-    isCardio: ex.isCardio,
-    allowCardioSets: ex.allowCardioSets,
-    supersetId: newSupersetId,
-  );
+  return newSupersetId == null
+      ? ex.copyWith(clearSupersetId: true)
+      : ex.copyWith(supersetId: newSupersetId);
 }
 
   final _formKey = GlobalKey<FormState>();
@@ -869,8 +869,9 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                           ),
                         if (widget.existing != null) const SizedBox(width: 8),
                         IconButton(
-                          icon: const Icon(Icons.close_rounded,
-                              color: Colors.white, size: 22),
+                          icon: Icon(Icons.close_rounded,
+                              color: isDark ? Colors.white : const Color(0xFF1C1C1E),
+                              size: 22),
                           onPressed: () => Navigator.pop(context),
                           style: IconButton.styleFrom(
                             backgroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08),
@@ -1447,26 +1448,11 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                                                         child: GestureDetector(
                                                           onTap: () {
                                                             setState(() {
-                                                              _updateExerciseField(
-                                                                  idx,
-                                                                  sets: 1);
                                                               _exercises[idx] =
-                                                                  RoutineExercise(
-                                                                id: ex.id,
-                                                                exerciseId: ex
-                                                                    .exerciseId,
+                                                                  _exercises[idx].copyWith(
                                                                 sets: 1,
-                                                                reps: ex.reps,
-                                                                rest: ex.rest,
-                                                                weight:
-                                                                    ex.weight,
-                                                                weightsPerSet: ex
-                                                                    .weightsPerSet,
-                                                                repsPerSet: ex
-                                                                    .repsPerSet,
                                                                 isCardio: true,
-                                                                allowCardioSets:
-                                                                    false,
+                                                                allowCardioSets: false,
                                                               );
                                                             });
                                                           },
@@ -1530,33 +1516,11 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                                                         child: GestureDetector(
                                                           onTap: () {
                                                             setState(() {
-                                                              _updateExerciseField(
-                                                                  idx,
-                                                                  sets: ex.sets >
-                                                                          0
-                                                                      ? ex.sets
-                                                                      : 3);
                                                               _exercises[idx] =
-                                                                  RoutineExercise(
-                                                                id: ex.id,
-                                                                exerciseId: ex
-                                                                    .exerciseId,
-                                                                sets:
-                                                                    ex.sets > 0
-                                                                        ? ex
-                                                                            .sets
-                                                                        : 3,
-                                                                reps: ex.reps,
-                                                                rest: ex.rest,
-                                                                weight:
-                                                                    ex.weight,
-                                                                weightsPerSet: ex
-                                                                    .weightsPerSet,
-                                                                repsPerSet: ex
-                                                                    .repsPerSet,
+                                                                  _exercises[idx].copyWith(
+                                                                sets: ex.sets > 1 ? ex.sets : 3,
                                                                 isCardio: true,
-                                                                allowCardioSets:
-                                                                    true,
+                                                                allowCardioSets: true,
                                                               );
                                                             });
                                                           },
@@ -1836,20 +1800,9 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                         if (_executionType == RoutineExecutionType.circuit) {
                           _exercises = _exercises.map((e) {
                             if (e.sets <= 0) {
-                              return RoutineExercise(
-                                id: e.id,
-                                exerciseId: e.exerciseId,
+                              return e.copyWith(
                                 sets: 1,
                                 reps: e.reps > 0 ? e.reps : 10,
-                                rest: e.rest,
-                                weight: e.weight,
-                                weightsPerSet: e.weightsPerSet,
-                                repsPerSet: e.repsPerSet,
-                                setTypes: e.setTypes,
-                                rirPerSet: e.rirPerSet,
-                                isCardio: e.isCardio,
-                                allowCardioSets: e.allowCardioSets,
-                                supersetId: e.supersetId,
                               );
                             }
                             return e;
@@ -1977,8 +1930,7 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                         if (widget.existing == null) {
                           widget.provider.addRoutine(name, rest, _exercises, executionType: _executionType, circuitCycles: _circuitCycles);
                         } else {
-                          final updated = Routine(
-                            id: widget.existing!.id,
+                          final updated = widget.existing!.copyWith(
                             name: name,
                             defaultRest: rest,
                             exercises: _exercises,
@@ -2038,17 +1990,9 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08)),
           ),
-          child: TextFormField(
-            initialValue: value == "0" || value == "0.0" ? "" : value,
-            keyboardType: TextInputType.number,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Color(0xFF1C1C1E)), fontSize: 12, fontWeight: FontWeight.bold),
-            decoration: const InputDecoration(
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.zero,
-              isDense: true,
-            ),
+          child: _SyncedNumberField(
+            key: ValueKey(label),
+            value: value,
             onChanged: onChanged,
           ),
         ),
@@ -2059,16 +2003,38 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
   void _updateExerciseField(int index,
       {int? sets, int? reps, double? weight, int? rest}) {
     final cur = _exercises[index];
-    _exercises[index] = RoutineExercise(
-      id: cur.id,
-      exerciseId: cur.exerciseId,
-      sets: sets ?? cur.sets,
-      reps: reps ?? cur.reps,
-      weight: weight ?? cur.weight,
-      rest: rest ?? cur.rest,
-      isCardio: cur.isCardio,
-      allowCardioSets: cur.allowCardioSets,
-    );
+    final newSets = sets ?? cur.sets;
+
+    List<T>? resize<T>(List<T>? source, T fill) {
+      if (source == null || sets == null || source.length == newSets) {
+        return source;
+      }
+      final List<T> l = source;
+      return List<T>.generate(newSets,
+          (i) => i < l.length ? l[i] : (l.isNotEmpty ? l.last : fill));
+    }
+
+    setState(() {
+      _exercises[index] = cur.copyWith(
+        sets: newSets,
+        reps: reps,
+        weight: weight,
+        rest: rest,
+        // Editing the general weight/reps applies it to every set.
+        clearWeightsPerSet: weight != null,
+        clearRepsPerSet: reps != null,
+        weightsPerSet: weight == null ? resize<double>(cur.weightsPerSet, cur.weight) : null,
+        repsPerSet: reps == null ? resize<int>(cur.repsPerSet, cur.reps) : null,
+        setTypes: sets != null && cur.setTypes != null
+            ? List<String>.generate(newSets,
+                (i) => i < cur.setTypes!.length ? cur.setTypes![i] : 'N')
+            : null,
+        rirPerSet: sets != null && cur.rirPerSet != null
+            ? List<int?>.generate(newSets,
+                (i) => i < cur.rirPerSet!.length ? cur.rirPerSet![i] : null)
+            : null,
+      );
+    });
   }
 
   void _addExercisePicker(List<LibraryExercise> library) {
@@ -2827,7 +2793,9 @@ class _LibraryTabState extends State<LibraryTab> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Row(
+                                          Wrap(
+                                            crossAxisAlignment: WrapCrossAlignment.center,
+                                            runSpacing: 4,
                                             children: [
                                               Text(
                                                 ex.name,
@@ -3078,6 +3046,7 @@ class _LibraryTabState extends State<LibraryTab> {
     final notesCtrl = TextEditingController(text: existing?.notes ?? "");
     bool isStationary = existing?.isStationary ?? false;
     bool isUnilateral = existing?.isUnilateral ?? false;
+    bool nameError = false;
 
     showDialog(
       context: context,
@@ -3128,6 +3097,7 @@ class _LibraryTabState extends State<LibraryTab> {
                           filled: true,
                           fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.03),
                           hintText: "Nome do Exercício",
+                          errorText: nameError ? "Informe o nome do exercício" : null,
                           hintStyle: TextStyle(
                               color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Color(0xFFAEAEB2)), fontSize: 13),
                           contentPadding: const EdgeInsets.symmetric(
@@ -3271,16 +3241,20 @@ class _LibraryTabState extends State<LibraryTab> {
                               onChanged: (val) {
                                 if (val != null) setState(() => muscle = val);
                               },
-                              items: [
+                              // Always include the exercise's current muscle so editing
+                              // exercises like "Abdômen" doesn't break the dropdown.
+                              items: <String>{
                                 "Peito",
                                 "Costas",
                                 "Pernas",
                                 "Ombros",
                                 "Bíceps",
                                 "Tríceps",
+                                "Abdômen",
                                 "Core",
-                                "Outros"
-                              ]
+                                "Outros",
+                                muscle,
+                              }
                                   .map((m) => DropdownMenuItem(
                                       value: m, child: Text(m)))
                                   .toList(),
@@ -3324,7 +3298,7 @@ class _LibraryTabState extends State<LibraryTab> {
                                   setState(() => equipment = val);
                                 }
                               },
-                              items: ["Barra", "Haltere", "Máquina", "Livre"]
+                              items: <String>{"Barra", "Haltere", "Máquina", "Livre", equipment}
                                   .map((m) => DropdownMenuItem(
                                       value: m, child: Text(m)))
                                   .toList(),
@@ -3667,7 +3641,12 @@ class _LibraryTabState extends State<LibraryTab> {
                             child: ElevatedButton(
                               onPressed: () {
                                 final name = nameCtrl.text.trim();
-                                if (name.isNotEmpty) {
+                                if (name.isEmpty) {
+                                  HapticFeedback.mediumImpact();
+                                  setState(() => nameError = true);
+                                  return;
+                                }
+                                {
                                   final isCardioEx = category == "Cardio";
                                   String mType;
                                   if (isCardioEx) {
@@ -3739,6 +3718,73 @@ class _LibraryTabState extends State<LibraryTab> {
           );
         },
       ),
+    );
+  }
+}
+
+/// Number input that stays in sync when its value is changed elsewhere
+/// (e.g. the -/+ set buttons), without fighting the user while typing.
+class _SyncedNumberField extends StatefulWidget {
+  final String value;
+  final ValueChanged<String> onChanged;
+  const _SyncedNumberField(
+      {super.key, required this.value, required this.onChanged});
+
+  @override
+  State<_SyncedNumberField> createState() => _SyncedNumberFieldState();
+}
+
+class _SyncedNumberFieldState extends State<_SyncedNumberField> {
+  late final TextEditingController _ctrl;
+  final FocusNode _focus = FocusNode();
+
+  static String _display(String v) => (v == "0" || v == "0.0") ? "" : v;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: _display(widget.value));
+  }
+
+  @override
+  void didUpdateWidget(covariant _SyncedNumberField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final external = _display(widget.value);
+    final typedNum = num.tryParse(_ctrl.text.replaceAll(',', '.')) ?? 0;
+    final externalNum = num.tryParse(widget.value) ?? 0;
+    if (typedNum != externalNum && _ctrl.text != external) {
+      _ctrl.value = TextEditingValue(
+        text: external,
+        selection: TextSelection.collapsed(offset: external.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return TextField(
+      controller: _ctrl,
+      focusNode: _focus,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textAlign: TextAlign.center,
+      style: TextStyle(
+          color: isDark ? Colors.white : const Color(0xFF1C1C1E),
+          fontSize: 12,
+          fontWeight: FontWeight.bold),
+      decoration: const InputDecoration(
+        border: InputBorder.none,
+        contentPadding: EdgeInsets.zero,
+        isDense: true,
+      ),
+      onChanged: (v) => widget.onChanged(v.replaceAll(',', '.')),
     );
   }
 }

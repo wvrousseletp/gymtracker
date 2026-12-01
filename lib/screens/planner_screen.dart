@@ -1249,7 +1249,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
             InkWell(
               onTap: idx < blockLength - 1
                   ? () => provider.reorderRoutinesInContinuousBlock(
-                      blockId, idx, idx + 1)
+                      blockId, idx, idx + 2)
                   : null,
               child: Icon(Icons.keyboard_arrow_down,
                   color: idx < blockLength - 1
@@ -1912,7 +1912,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
                         Text(
                           _getDayNamePt(day),
                           style: TextStyle(
-                            color: isToday ? Colors.white : Colors.white,
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? Colors.white
+                                : const Color(0xFF1C1C1E),
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
                           ),
@@ -2303,6 +2305,15 @@ class _PlannerScreenState extends State<PlannerScreen> {
                       duration: const Duration(seconds: 2),
                     ),
                   );
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        "O treino atual já é o menos fadigado da sequência!",
+                      ),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
                 }
               },
             ),
@@ -2420,6 +2431,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                     children: [
                       Expanded(
                         child: TextFormField(
+                          key: ValueKey('block-name-${block.id}'),
                           initialValue: block.name,
                           style: TextStyle(
                             color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Color(0xFF1C1C1E)),
@@ -2463,7 +2475,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
                             onPressed: blockIdx < blocks.length - 1 ? () {
-                              provider.reorderContinuousBlocks(blockIdx, blockIdx + 1);
+                              provider.reorderContinuousBlocks(blockIdx, blockIdx + 2);
                             } : null,
                           ),
                           const SizedBox(width: 8),
@@ -2597,8 +2609,10 @@ class _PlannerScreenState extends State<PlannerScreen> {
           side: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08)),
         ),
         title: Text("Copiar $sourceName",
-            style: const TextStyle(
-                color: Colors.white,
+            style: TextStyle(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white
+                    : const Color(0xFF1C1C1E),
                 fontSize: 16,
                 fontWeight: FontWeight.bold)),
         content: SizedBox(
@@ -2937,7 +2951,17 @@ class _PlannerScreenState extends State<PlannerScreen> {
                                                   .any((i) => i.isNotEmpty));
                                           void doApply() {
                                             provider.applyWeekTemplate(t.id);
-                                            setSheetState(() {});
+                                            Navigator.pop(sheetCtx);
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                    "Modelo '${t.name}' aplicado à semana!"),
+                                                backgroundColor: accentColor,
+                                                duration:
+                                                    const Duration(seconds: 2),
+                                              ),
+                                            );
                                           }
 
                                           if (hasItems) {
