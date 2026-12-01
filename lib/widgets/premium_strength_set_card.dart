@@ -657,267 +657,404 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                     );
                   }
 
-                  return InkWell(
-                    onTap: widget.onEditTap,
-                    borderRadius: BorderRadius.circular(18),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          vertical: 14, horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: (isDark ? Colors.white : Colors.black)
-                            .withOpacity(0.035),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: (isDark ? Colors.white : Colors.black)
-                              .withOpacity(0.07),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _buildBigValue(
-                                value: "$reps",
-                                unit: isTime ? "segundos" : "repetições",
-                                isActive: true,
-                              ),
-                              if (widget.ghostSet != null) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  isTime
-                                      ? "Último: ${widget.ghostSet!.reps}s"
-                                      : "Último: ${widget.ghostSet!.reps}",
-                                  style: TextStyle(
-                                      color: (isDark
-                                              ? Colors.white
-                                              : const Color(0xFF1C1C1E))
-                                          .withOpacity(0.45),
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold),
-                                ),
-                              ]
-                            ],
-                          ),
-                          if (!isTime || weight > 0) ...[
-                            Container(width: 1, height: 48, color: dividerColor),
-                            if (isBodyweight)
-                              Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.accessibility_new_rounded,
-                                    color: widget.accentColor,
-                                    size: 26,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    "PESO CORP.",
-                                    style: TextStyle(
-                                      color: (isDark
-                                              ? Colors.white
-                                              : const Color(0xFF1C1C1E))
-                                          .withOpacity(0.55),
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 0.7,
-                                    ),
-                                  ),
-                                ],
-                              )
-                            else
-                              Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  _buildBigValue(
-                                    value: weight > 0
-                                        ? weight
-                                            .toStringAsFixed(1)
-                                            .replaceAll('.0', '')
-                                        : "-",
-                                    unit: "quilogramas (kg)",
-                                    isActive: true,
-                                  ),
-                                  if (widget.ghostSet != null &&
-                                      widget.ghostSet!.weight > 0) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      "Último: ${widget.ghostSet!.weight.toStringAsFixed(1).replaceAll('.0', '')}kg",
-                                      style: TextStyle(
-                                          color: (isDark
-                                                  ? Colors.white
-                                                  : const Color(0xFF1C1C1E))
-                                              .withOpacity(0.45),
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold),
-                                    ),
-                                  ]
-                                ],
-                              ),
-                          ],
-                          Container(width: 1, height: 48, color: dividerColor),
-                          GestureDetector(
-                            onTap: openRirPicker,
-                            behavior: HitTestBehavior.opaque,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  _buildBigValue(
-                                    value: currentRir?.toString() ?? "-",
-                                    unit: "RIR ▾",
-                                    isActive: true,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.edit_outlined,
-                            color: (isDark
-                                    ? Colors.white
-                                    : const Color(0xFF1C1C1E))
-                                .withOpacity(0.32),
-                            size: 17,
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }),
-                if (widget.onSaveValues != null) ...[
-                  const SizedBox(height: 10),
-                  Builder(builder: (context) {
-                    final isDark =
-                        Theme.of(context).brightness == Brightness.dark;
-                    final chipBg =
-                        (isDark ? Colors.white : Colors.black).withOpacity(0.06);
-                    final chipText =
-                        isDark ? Colors.white70 : const Color(0xFF3C3C43);
-                    final bool isBodyweight = !isTime &&
-                        weight <= 0 &&
-                        (widget.ghostSet == null || widget.ghostSet!.weight <= 0);
+                  final double? prevWeight = widget.setIndex > 0
+                      ? ((widget.ex.weightsPerSet != null &&
+                              widget.setIndex - 1 <
+                                  widget.ex.weightsPerSet!.length)
+                          ? widget.ex.weightsPerSet![widget.setIndex - 1]
+                          : widget.ex.weight)
+                      : widget.ghostSet?.weight;
+                  final int? prevReps = widget.setIndex > 0
+                      ? ((widget.ex.repsPerSet != null &&
+                              widget.setIndex - 1 <
+                                  widget.ex.repsPerSet!.length)
+                          ? widget.ex.repsPerSet![widget.setIndex - 1]
+                          : widget.ex.reps)
+                      : widget.ghostSet?.reps;
 
-                    final double? prevWeight = widget.setIndex > 0
-                        ? ((widget.ex.weightsPerSet != null &&
-                                widget.setIndex - 1 <
-                                    widget.ex.weightsPerSet!.length)
-                            ? widget.ex.weightsPerSet![widget.setIndex - 1]
-                            : widget.ex.weight)
-                        : widget.ghostSet?.weight;
-                    final int? prevReps = widget.setIndex > 0
-                        ? ((widget.ex.repsPerSet != null &&
-                                widget.setIndex - 1 <
-                                    widget.ex.repsPerSet!.length)
-                            ? widget.ex.repsPerSet![widget.setIndex - 1]
-                            : widget.ex.reps)
-                        : widget.ghostSet?.reps;
+                  final primaryText =
+                      isDark ? Colors.white : const Color(0xFF1C1C1E);
+                  final mutedText =
+                      isDark ? Colors.white54 : const Color(0xFF6E6E73);
+                  final weightDisplay = weight > 0
+                      ? weight.toStringAsFixed(1).replaceAll('.0', '')
+                      : "-";
 
-                    Widget stepBtn(String label, VoidCallback onTap) {
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(8),
+                  Widget inlineStepBtn(
+                    String label,
+                    VoidCallback onTap, {
+                    bool accented = false,
+                  }) {
+                    return Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(9),
                         onTap: () {
                           HapticFeedback.selectionClick();
                           onTap();
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 9, vertical: 6),
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: chipBg,
-                            borderRadius: BorderRadius.circular(8),
+                            color: accented
+                                ? widget.accentColor
+                                    .withOpacity(isDark ? 0.18 : 0.14)
+                                : (isDark ? Colors.white : Colors.black)
+                                    .withOpacity(0.06),
+                            borderRadius: BorderRadius.circular(9),
                           ),
                           child: Text(
                             label,
                             style: TextStyle(
-                              color: chipText,
-                              fontSize: 11,
+                              color: accented
+                                  ? widget.accentColor
+                                  : (isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF3C3C43)),
+                              fontSize: 12,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
-                      );
-                    }
+                      ),
+                    );
+                  }
 
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 6,
-                        runSpacing: 6,
+                  final showWeightCard = !isTime || weight > 0;
+
+                  return Column(
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              stepBtn(isTime ? "-5s" : "-1 rep", () {
-                                final delta = isTime ? 5 : 1;
-                                widget.onSaveValues!(
-                                    weight, (reps - delta).clamp(1, 999));
-                              }),
-                              const SizedBox(width: 4),
-                              stepBtn(isTime ? "+5s" : "+1 rep", () {
-                                final delta = isTime ? 5 : 1;
-                                widget.onSaveValues!(
-                                    weight, (reps + delta).clamp(1, 999));
-                              }),
-                            ],
-                          ),
-                          if (!isTime || weight > 0)
-                            isBodyweight
-                                ? stepBtn("+ Carga", () {
-                                    widget.onSaveValues!(5.0, reps);
-                                  })
-                                : Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      stepBtn("-2.5kg", () {
-                                        widget.onSaveValues!(
-                                            (weight - 2.5).clamp(0.0, 999.0),
-                                            reps);
-                                      }),
-                                      const SizedBox(width: 4),
-                                      stepBtn("+2.5kg", () {
-                                        widget.onSaveValues!(
-                                            (weight + 2.5).clamp(0.0, 999.0),
-                                            reps);
-                                      }),
-                                    ],
+                          // ── BLOCO 1: CARGA (com destaque visual) ──
+                          if (showWeightCard) ...[
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                                decoration: BoxDecoration(
+                                  color: widget.accentColor
+                                      .withOpacity(isDark ? 0.11 : 0.08),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: widget.accentColor
+                                        .withOpacity(isDark ? 0.34 : 0.28),
+                                    width: 1.2,
                                   ),
-                          if (prevWeight != null &&
-                              prevReps != null &&
-                              (prevWeight > 0 || prevReps > 0))
+                                ),
+                                child: Column(
+                                  children: [
+                                    InkWell(
+                                      onTap: widget.onEditTap,
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 2),
+                                        child: Column(
+                                          children: [
+                                            Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Icon(
+                                                  isBodyweight
+                                                      ? Icons
+                                                          .accessibility_new_rounded
+                                                      : Icons
+                                                          .fitness_center_rounded,
+                                                  size: 13,
+                                                  color: widget.accentColor,
+                                                ),
+                                                const SizedBox(width: 5),
+                                                Text(
+                                                  isBodyweight
+                                                      ? "PESO CORP."
+                                                      : "CARGA",
+                                                  style: TextStyle(
+                                                    color: widget.accentColor,
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w900,
+                                                    letterSpacing: 0.9,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 6),
+                                            if (isBodyweight)
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        vertical: 6),
+                                                child: Text(
+                                                  "Corporal",
+                                                  style: TextStyle(
+                                                    color: widget.accentColor,
+                                                    fontSize: 20,
+                                                    fontWeight: FontWeight.w900,
+                                                  ),
+                                                ),
+                                              )
+                                            else
+                                              Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.baseline,
+                                                textBaseline:
+                                                    TextBaseline.alphabetic,
+                                                children: [
+                                                  Text(
+                                                    weightDisplay,
+                                                    style: TextStyle(
+                                                      color: widget.accentColor,
+                                                      fontSize: 34,
+                                                      fontWeight:
+                                                          FontWeight.w900,
+                                                      height: 1.05,
+                                                      fontFeatures: const [
+                                                        FontFeature
+                                                            .tabularFigures()
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 3),
+                                                  Text(
+                                                    "kg",
+                                                    style: TextStyle(
+                                                      color: widget.accentColor
+                                                          .withOpacity(0.75),
+                                                      fontSize: 14,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              (widget.ghostSet != null &&
+                                                      widget.ghostSet!.weight >
+                                                          0)
+                                                  ? "Último: ${widget.ghostSet!.weight.toStringAsFixed(1).replaceAll('.0', '')} kg"
+                                                  : (isBodyweight
+                                                      ? "Sem carga extra"
+                                                      : "Toque p/ digitar"),
+                                              style: TextStyle(
+                                                color: mutedText.withOpacity(0.8),
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    if (widget.onSaveValues != null) ...[
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: isBodyweight
+                                            ? [
+                                                inlineStepBtn(
+                                                  "+ Adicionar carga",
+                                                  () => widget.onSaveValues!(
+                                                      5.0, reps),
+                                                  accented: true,
+                                                ),
+                                              ]
+                                            : [
+                                                inlineStepBtn(
+                                                  "−2.5",
+                                                  () => widget.onSaveValues!(
+                                                    (weight - 2.5)
+                                                        .clamp(0.0, 999.0),
+                                                    reps,
+                                                  ),
+                                                  accented: true,
+                                                ),
+                                                const SizedBox(width: 6),
+                                                inlineStepBtn(
+                                                  "+2.5",
+                                                  () => widget.onSaveValues!(
+                                                    (weight + 2.5)
+                                                        .clamp(0.0, 999.0),
+                                                    reps,
+                                                  ),
+                                                  accented: true,
+                                                ),
+                                              ],
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                          ],
+
+                          // ── BLOCO 2: REPETIÇÕES / TEMPO (neutro) ──
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                              decoration: BoxDecoration(
+                                color: (isDark ? Colors.white : Colors.black)
+                                    .withOpacity(0.04),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: (isDark ? Colors.white : Colors.black)
+                                      .withOpacity(0.09),
+                                  width: 1.1,
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  InkWell(
+                                    onTap: widget.onEditTap,
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 2),
+                                      child: Column(
+                                        children: [
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                isTime
+                                                    ? Icons.timer_outlined
+                                                    : Icons.repeat_rounded,
+                                                size: 13,
+                                                color: mutedText,
+                                              ),
+                                              const SizedBox(width: 5),
+                                              Text(
+                                                isTime ? "TEMPO" : "REPS",
+                                                style: TextStyle(
+                                                  color: mutedText,
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w900,
+                                                  letterSpacing: 0.9,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.baseline,
+                                            textBaseline:
+                                                TextBaseline.alphabetic,
+                                            children: [
+                                              Text(
+                                                "$reps",
+                                                style: TextStyle(
+                                                  color: primaryText,
+                                                  fontSize: 34,
+                                                  fontWeight: FontWeight.w900,
+                                                  height: 1.05,
+                                                  fontFeatures: const [
+                                                    FontFeature.tabularFigures()
+                                                  ],
+                                                ),
+                                              ),
+                                              const SizedBox(width: 3),
+                                              Text(
+                                                isTime ? "s" : "reps",
+                                                style: TextStyle(
+                                                  color: mutedText,
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            widget.ghostSet != null
+                                                ? (isTime
+                                                    ? "Último: ${widget.ghostSet!.reps}s"
+                                                    : "Último: ${widget.ghostSet!.reps} reps")
+                                                : "Toque p/ digitar",
+                                            style: TextStyle(
+                                              color: mutedText.withOpacity(0.8),
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  if (widget.onSaveValues != null) ...[
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      children: [
+                                        inlineStepBtn(
+                                          isTime ? "−5s" : "−1",
+                                          () {
+                                            final delta = isTime ? 5 : 1;
+                                            widget.onSaveValues!(weight,
+                                                (reps - delta).clamp(1, 999));
+                                          },
+                                        ),
+                                        const SizedBox(width: 6),
+                                        inlineStepBtn(
+                                          isTime ? "+5s" : "+1",
+                                          () {
+                                            final delta = isTime ? 5 : 1;
+                                            widget.onSaveValues!(weight,
+                                                (reps + delta).clamp(1, 999));
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      // ── FAIXA COMPACTA: RIR + COPIAR ANTERIOR + EDITAR ──
+                      const SizedBox(height: 10),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Row(
+                          children: [
                             InkWell(
-                              borderRadius: BorderRadius.circular(8),
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                widget.onSaveValues!(prevWeight, prevReps);
-                              },
+                              onTap: openRirPicker,
+                              borderRadius: BorderRadius.circular(10),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 9, vertical: 6),
+                                    horizontal: 10, vertical: 6),
                                 decoration: BoxDecoration(
-                                  color: widget.accentColor.withOpacity(0.14),
-                                  borderRadius: BorderRadius.circular(8),
+                                  color: currentRir != null
+                                      ? widget.accentColor
+                                          .withOpacity(isDark ? 0.16 : 0.12)
+                                      : (isDark ? Colors.white : Colors.black)
+                                          .withOpacity(0.05),
+                                  borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
-                                      color:
-                                          widget.accentColor.withOpacity(0.35)),
+                                    color: currentRir != null
+                                        ? widget.accentColor.withOpacity(0.45)
+                                        : dividerColor,
+                                  ),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(Icons.content_copy_rounded,
-                                        size: 11, color: widget.accentColor),
-                                    const SizedBox(width: 4),
                                     Text(
-                                      widget.setIndex > 0
-                                          ? "Copiar ant."
-                                          : "Último",
+                                      currentRir != null
+                                          ? "RIR $currentRir ▾"
+                                          : "RIR: — ▾",
                                       style: TextStyle(
-                                        color: widget.accentColor,
-                                        fontSize: 11,
+                                        color: currentRir != null
+                                            ? widget.accentColor
+                                            : mutedText,
+                                        fontSize: 11.5,
                                         fontWeight: FontWeight.w800,
                                       ),
                                     ),
@@ -925,11 +1062,85 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                                 ),
                               ),
                             ),
-                        ],
+                            const Spacer(),
+                            if (widget.onSaveValues != null &&
+                                prevWeight != null &&
+                                prevReps != null &&
+                                (prevWeight > 0 || prevReps > 0)) ...[
+                              InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  widget.onSaveValues!(prevWeight, prevReps);
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: widget.accentColor.withOpacity(0.14),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                        color: widget.accentColor
+                                            .withOpacity(0.35)),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.content_copy_rounded,
+                                          size: 12, color: widget.accentColor),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        widget.setIndex > 0
+                                            ? "Copiar ant."
+                                            : "Usar último",
+                                        style: TextStyle(
+                                          color: widget.accentColor,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            InkWell(
+                              onTap: widget.onEditTap,
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 9, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: (isDark ? Colors.white : Colors.black)
+                                      .withOpacity(0.05),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: dividerColor),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.edit_outlined,
+                                        size: 13, color: mutedText),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      "Editar",
+                                      style: TextStyle(
+                                        color: mutedText,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    );
-                  }),
-                ],
+                    ],
+                  );
+                }),
                 // ─── CRONÔMETRO INLINE PARA ISOMETRIA ───
                 if (isTime) ...[
                   const SizedBox(height: 12),
@@ -1083,12 +1294,55 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                       color: (isDark ? Colors.white : Colors.black).withOpacity(0.06),
                       borderRadius: BorderRadius.circular(6),
                     ),
-                    child: Text(
-                      ((!isTime || weight > 0) ? "$repsStr • $weightStr" : repsStr) + (currentRir != null ? " • RIR $currentRir" : ""),
-                      style: TextStyle(
-                        color: isDark ? Colors.white70 : const Color(0xFF3C3C43),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          if (!isTime || weight > 0) ...[
+                            TextSpan(
+                              text: weight > 0 ? weightStr : "Peso corp.",
+                              style: TextStyle(
+                                color: weight > 0
+                                    ? widget.accentColor
+                                    : (isDark
+                                        ? Colors.white70
+                                        : const Color(0xFF3C3C43)),
+                                fontWeight: FontWeight.w900,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                            TextSpan(
+                              text: " × ",
+                              style: TextStyle(
+                                color: isDark
+                                    ? Colors.white38
+                                    : const Color(0xFF8E8E93),
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                          TextSpan(
+                            text: repsStr,
+                            style: TextStyle(
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF1C1C1E),
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
+                          if (currentRir != null)
+                            TextSpan(
+                              text: " • RIR $currentRir",
+                              style: TextStyle(
+                                color: isDark
+                                    ? Colors.white54
+                                    : const Color(0xFF6E6E73),
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -1192,14 +1446,43 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
             const SizedBox(width: 10),
             // Planned stats
             Expanded(
-              child: Text(
-                (!isTime || weight > 0)
-                    ? "$repsStr • $weightStr"
-                    : repsStr,
-                style: TextStyle(
-                  color: isDark ? Colors.white38 : const Color(0xFF8E8E93),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    if (!isTime || weight > 0) ...[
+                      TextSpan(
+                        text: weight > 0 ? weightStr : "Peso corp.",
+                        style: TextStyle(
+                          color: weight > 0
+                              ? widget.accentColor.withOpacity(0.85)
+                              : (isDark
+                                  ? Colors.white54
+                                  : const Color(0xFF6E6E73)),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      TextSpan(
+                        text: " × ",
+                        style: TextStyle(
+                          color: isDark
+                              ? Colors.white24
+                              : const Color(0xFFAEAEB2),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    TextSpan(
+                      text: repsStr,
+                      style: TextStyle(
+                        color:
+                            isDark ? Colors.white54 : const Color(0xFF6E6E73),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1212,40 +1495,6 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildBigValue({
-    required String value,
-    required String unit,
-    required bool isActive,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            color: isActive
-                ? (isDark ? Colors.white : const Color(0xFF1C1C1E))
-                : (isDark ? Colors.white70 : const Color(0xFF3C3C43)),
-            fontSize: 34,
-            fontWeight: FontWeight.w900,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          unit.toUpperCase(),
-          style: TextStyle(
-            color: (isDark ? Colors.white : const Color(0xFF1C1C1E)).withOpacity(0.48),
-            fontSize: 9.5,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.9,
-          ),
-        ),
-      ],
     );
   }
 }
