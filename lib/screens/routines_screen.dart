@@ -687,7 +687,31 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
     if (widget.existing != null) {
       _nameController.text = widget.existing!.name;
       _restController.text = widget.existing!.defaultRest.toString();
-      _exercises = List<RoutineExercise>.from(widget.existing!.exercises);
+      final seenIds = <String>{};
+      _exercises = widget.existing!.exercises.map((e) {
+        if (e.id.isEmpty || !seenIds.add(e.id)) {
+          final freshId = "e-${const Uuid().v4()}";
+          seenIds.add(freshId);
+          return RoutineExercise(
+            id: freshId,
+            exerciseId: e.exerciseId,
+            sets: e.sets,
+            reps: e.reps,
+            rest: e.rest,
+            weight: e.weight,
+            weightsPerSet:
+                e.weightsPerSet != null ? List.from(e.weightsPerSet!) : null,
+            repsPerSet: e.repsPerSet != null ? List.from(e.repsPerSet!) : null,
+            setTypes: e.setTypes != null ? List.from(e.setTypes!) : null,
+            rirPerSet: e.rirPerSet != null ? List.from(e.rirPerSet!) : null,
+            isCardio: e.isCardio,
+            allowCardioSets: e.allowCardioSets,
+            supersetId: e.supersetId,
+            isUnilateral: e.isUnilateral,
+          );
+        }
+        return e;
+      }).toList();
       _executionType = widget.existing!.executionType;
       _circuitCycles = widget.existing!.circuitCycles;
     }
@@ -716,6 +740,7 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
     return GestureDetector(
+      behavior: HitTestBehavior.translucent,
       onTap: () => FocusScope.of(context).unfocus(),
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -979,7 +1004,11 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                           children: [
                             Expanded(
                               child: GestureDetector(
-                                onTap: () => setState(() => _executionType = RoutineExecutionType.standard),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _executionType = RoutineExecutionType.standard);
+                                },
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 200),
                                   padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1006,7 +1035,11 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                             const SizedBox(width: 12),
                             Expanded(
                               child: GestureDetector(
-                                onTap: () => setState(() => _executionType = RoutineExecutionType.circuit),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _executionType = RoutineExecutionType.circuit);
+                                },
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 200),
                                   padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1209,234 +1242,271 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              InkWell(
-                                                borderRadius:
-                                                    BorderRadius.circular(10),
-                                                onTap: () {
-                                                  setState(() {
-                                                    if (isExpanded) {
-                                                      _expandedExerciseIds
-                                                          .remove(ex.id);
-                                                    } else {
-                                                      _expandedExerciseIds
-                                                          .add(ex.id);
-                                                    }
-                                                  });
-                                                },
-                                                child: Row(
-                                                  children: [
-                                                    ReorderableDragStartListener(
-                                                      index: idx,
-                                                      child: Padding(
-                                                        padding:
-                                                            const EdgeInsets
-                                                                .only(right: 8),
-                                                        child: Icon(
-                                                          Icons
-                                                              .drag_indicator_rounded,
-                                                          color: textMuted,
-                                                          size: 20,
-                                                        ),
+                                              Row(
+                                                children: [
+                                                  ReorderableDragStartListener(
+                                                    index: idx,
+                                                    child: Padding(
+                                                      padding: const EdgeInsets
+                                                          .fromLTRB(0, 6, 8, 6),
+                                                      child: Icon(
+                                                        Icons
+                                                            .drag_indicator_rounded,
+                                                        color: textMuted,
+                                                        size: 20,
                                                       ),
                                                     ),
-                                                    Expanded(
-                                                      child: Column(
-                                                        crossAxisAlignment:
-                                                            CrossAxisAlignment
-                                                                .start,
-                                                        children: [
-                                                          Row(
-                                                            children: [
-                                                              Flexible(
-                                                                child: Text(
-                                                                  ref.name,
-                                                                  style:
-                                                                      TextStyle(
-                                                                    color:
-                                                                        textPrimary,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .w800,
-                                                                    fontSize:
-                                                                        14,
-                                                                    letterSpacing:
-                                                                        -0.1,
+                                                  ),
+                                                  Expanded(
+                                                    child: GestureDetector(
+                                                      behavior:
+                                                          HitTestBehavior.opaque,
+                                                      onTap: () {
+                                                        HapticFeedback
+                                                            .selectionClick();
+                                                        setState(() {
+                                                          if (isExpanded) {
+                                                            _expandedExerciseIds
+                                                                .remove(ex.id);
+                                                          } else {
+                                                            _expandedExerciseIds
+                                                                .add(ex.id);
+                                                          }
+                                                        });
+                                                      },
+                                                      child: Padding(
+                                                        padding: const EdgeInsets
+                                                            .symmetric(
+                                                            vertical: 2),
+                                                        child: Row(
+                                                          children: [
+                                                            Expanded(
+                                                              child: Column(
+                                                                crossAxisAlignment:
+                                                                    CrossAxisAlignment
+                                                                        .start,
+                                                                children: [
+                                                                  Row(
+                                                                    children: [
+                                                                      Flexible(
+                                                                        child:
+                                                                            Text(
+                                                                          ref.name,
+                                                                          style:
+                                                                              TextStyle(
+                                                                            color:
+                                                                                textPrimary,
+                                                                            fontWeight:
+                                                                                FontWeight.w800,
+                                                                            fontSize:
+                                                                                14,
+                                                                            letterSpacing:
+                                                                                -0.1,
+                                                                          ),
+                                                                          maxLines:
+                                                                              1,
+                                                                          overflow:
+                                                                              TextOverflow.ellipsis,
+                                                                        ),
+                                                                      ),
+                                                                      if (hasSuperset) ...[
+                                                                        const SizedBox(
+                                                                            width:
+                                                                                6),
+                                                                        Container(
+                                                                          padding: const EdgeInsets
+                                                                              .symmetric(
+                                                                              horizontal:
+                                                                                  6,
+                                                                              vertical:
+                                                                                  2),
+                                                                          decoration:
+                                                                              BoxDecoration(
+                                                                            color: accentColor
+                                                                                .withOpacity(0.16),
+                                                                            borderRadius:
+                                                                                BorderRadius.circular(6),
+                                                                          ),
+                                                                          child:
+                                                                              Text(
+                                                                            "SUPERSET",
+                                                                            style:
+                                                                                TextStyle(
+                                                                              color: accentColor,
+                                                                              fontSize: 9,
+                                                                              fontWeight: FontWeight.w900,
+                                                                            ),
+                                                                          ),
+                                                                        ),
+                                                                      ],
+                                                                    ],
                                                                   ),
-                                                                  maxLines: 1,
-                                                                  overflow:
-                                                                      TextOverflow
-                                                                          .ellipsis,
-                                                                ),
-                                                              ),
-                                                              if (hasSuperset) ...[
-                                                                const SizedBox(
-                                                                    width: 6),
-                                                                Container(
-                                                                  padding: const EdgeInsets
-                                                                      .symmetric(
-                                                                      horizontal:
-                                                                          6,
-                                                                      vertical:
-                                                                          2),
-                                                                  decoration:
-                                                                      BoxDecoration(
-                                                                    color: accentColor
-                                                                        .withOpacity(
-                                                                            0.16),
-                                                                    borderRadius:
-                                                                        BorderRadius.circular(
-                                                                            6),
-                                                                  ),
-                                                                  child: Text(
-                                                                    "SUPERSET",
+                                                                  const SizedBox(
+                                                                      height: 3),
+                                                                  Text(
+                                                                    "${ref.muscle} • $summaryText",
                                                                     style:
                                                                         TextStyle(
                                                                       color:
-                                                                          accentColor,
+                                                                          textMuted,
                                                                       fontSize:
-                                                                          9,
+                                                                          11.5,
                                                                       fontWeight:
                                                                           FontWeight
-                                                                              .w900,
+                                                                              .w500,
                                                                     ),
                                                                   ),
-                                                                ),
-                                                              ],
-                                                            ],
-                                                          ),
-                                                          const SizedBox(
-                                                              height: 3),
-                                                          Text(
-                                                            "${ref.muscle} • $summaryText",
-                                                            style: TextStyle(
+                                                                ],
+                                                              ),
+                                                            ),
+                                                            const SizedBox(
+                                                                width: 4),
+                                                            Icon(
+                                                              isExpanded
+                                                                  ? Icons
+                                                                      .expand_less
+                                                                  : Icons
+                                                                      .expand_more,
                                                               color: textMuted,
-                                                              fontSize: 11.5,
+                                                              size: 20,
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  if ((!isCardio ||
+                                                          ex.allowCardioSets) &&
+                                                      _executionType !=
+                                                          RoutineExecutionType
+                                                              .circuit) ...[
+                                                    const SizedBox(width: 6),
+                                                    Container(
+                                                      decoration: BoxDecoration(
+                                                        color: isDark
+                                                            ? Colors.white
+                                                                .withOpacity(
+                                                                    0.06)
+                                                            : Colors.black
+                                                                .withOpacity(
+                                                                    0.06),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(10),
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          GestureDetector(
+                                                            behavior:
+                                                                HitTestBehavior
+                                                                    .opaque,
+                                                            onTap: ex.sets > 1
+                                                                ? () {
+                                                                    HapticFeedback
+                                                                        .selectionClick();
+                                                                    _updateExerciseField(
+                                                                        idx,
+                                                                        sets: ex.sets -
+                                                                            1);
+                                                                  }
+                                                                : null,
+                                                            child: Padding(
+                                                              padding:
+                                                                  const EdgeInsets
+                                                                      .symmetric(
+                                                                      horizontal:
+                                                                          8,
+                                                                      vertical:
+                                                                          8),
+                                                              child: Icon(
+                                                                Icons.remove,
+                                                                size: 15,
+                                                                color: ex.sets >
+                                                                        1
+                                                                    ? textPrimary
+                                                                    : textMuted
+                                                                        .withOpacity(
+                                                                            0.35),
+                                                              ),
+                                                            ),
+                                                          ),
+                                                          Text(
+                                                            "${ex.sets}s",
+                                                            style: TextStyle(
+                                                              color: textPrimary,
+                                                              fontSize: 12,
                                                               fontWeight:
                                                                   FontWeight
-                                                                      .w500,
+                                                                      .w800,
+                                                            ),
+                                                          ),
+                                                          GestureDetector(
+                                                            behavior:
+                                                                HitTestBehavior
+                                                                    .opaque,
+                                                            onTap: () {
+                                                              HapticFeedback
+                                                                  .selectionClick();
+                                                              _updateExerciseField(
+                                                                  idx,
+                                                                  sets: ex.sets +
+                                                                      1);
+                                                            },
+                                                            child: Padding(
+                                                              padding:
+                                                                  const EdgeInsets
+                                                                      .symmetric(
+                                                                      horizontal:
+                                                                          8,
+                                                                      vertical:
+                                                                          8),
+                                                              child: Icon(
+                                                                Icons.add,
+                                                                size: 15,
+                                                                color:
+                                                                    textPrimary,
+                                                              ),
                                                             ),
                                                           ),
                                                         ],
                                                       ),
                                                     ),
-                                                    if ((!isCardio ||
-                                                            ex.allowCardioSets) &&
-                                                        _executionType !=
-                                                            RoutineExecutionType
-                                                                .circuit) ...[
-                                                      Container(
-                                                        decoration:
-                                                            BoxDecoration(
-                                                          color: isDark
-                                                              ? Colors.white
-                                                                  .withOpacity(
-                                                                      0.05)
-                                                              : Colors.black
-                                                                  .withOpacity(
-                                                                      0.05),
-                                                          borderRadius:
-                                                              BorderRadius
-                                                                  .circular(8),
-                                                        ),
-                                                        child: Row(
-                                                          mainAxisSize:
-                                                              MainAxisSize.min,
-                                                          children: [
-                                                            InkWell(
-                                                              onTap: ex.sets > 1
-                                                                  ? () => _updateExerciseField(
-                                                                      idx,
-                                                                      sets: ex.sets -
-                                                                          1)
-                                                                  : null,
-                                                              child: Padding(
-                                                                padding:
-                                                                    const EdgeInsets
-                                                                        .all(6),
-                                                                child: Icon(
-                                                                  Icons.remove,
-                                                                  size: 14,
-                                                                  color: ex.sets >
-                                                                          1
-                                                                      ? textPrimary
-                                                                      : textMuted
-                                                                          .withOpacity(
-                                                                              0.4),
-                                                                ),
-                                                              ),
-                                                            ),
-                                                            Text(
-                                                              "${ex.sets}s",
-                                                              style: TextStyle(
-                                                                color:
-                                                                    textPrimary,
-                                                                fontSize: 11,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w800,
-                                                              ),
-                                                            ),
-                                                            InkWell(
-                                                              onTap: () =>
-                                                                  _updateExerciseField(
-                                                                      idx,
-                                                                      sets: ex.sets +
-                                                                          1),
-                                                              child: Padding(
-                                                                padding:
-                                                                    const EdgeInsets
-                                                                        .all(6),
-                                                                child: Icon(
-                                                                  Icons.add,
-                                                                  size: 14,
-                                                                  color:
-                                                                      textPrimary,
-                                                                ),
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 6),
-                                                    ],
-                                                    Icon(
-                                                      isExpanded
-                                                          ? Icons.expand_less
-                                                          : Icons.expand_more,
-                                                      color: textMuted,
-                                                      size: 20,
-                                                    ),
-                                                    const SizedBox(width: 6),
-                                                    GestureDetector(
-                                                      onTap: () {
-                                                        setState(() {
-                                                          _exercises
-                                                              .removeAt(idx);
-                                                        });
-                                                      },
-                                                      child: Container(
-                                                        padding:
-                                                            const EdgeInsets
-                                                                .all(5),
-                                                        decoration:
-                                                            BoxDecoration(
-                                                          color: Colors
-                                                              .redAccent
-                                                              .withOpacity(0.1),
-                                                          borderRadius:
-                                                              BorderRadius
-                                                                  .circular(8),
-                                                        ),
-                                                        child: const Icon(
-                                                          Icons.close_rounded,
-                                                          color:
-                                                              Colors.redAccent,
-                                                          size: 16,
-                                                        ),
-                                                      ),
-                                                    ),
                                                   ],
-                                                ),
+                                                  const SizedBox(width: 6),
+                                                  GestureDetector(
+                                                    behavior:
+                                                        HitTestBehavior.opaque,
+                                                    onTap: () {
+                                                      HapticFeedback
+                                                          .selectionClick();
+                                                      setState(() {
+                                                        _expandedExerciseIds
+                                                            .remove(ex.id);
+                                                        _exercises
+                                                            .removeAt(idx);
+                                                      });
+                                                    },
+                                                    child: Container(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                              7),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.redAccent
+                                                            .withOpacity(0.12),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(9),
+                                                      ),
+                                                      child: const Icon(
+                                                        Icons.close_rounded,
+                                                        color: Colors.redAccent,
+                                                        size: 16,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                               if (isExpanded) ...[
                                                 const SizedBox(height: 12),
@@ -1446,7 +1516,12 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                                                     children: [
                                                       Expanded(
                                                         child: GestureDetector(
+                                                          behavior:
+                                                              HitTestBehavior
+                                                                  .opaque,
                                                           onTap: () {
+                                                            HapticFeedback
+                                                                .selectionClick();
                                                             setState(() {
                                                               _exercises[idx] =
                                                                   _exercises[idx].copyWith(
@@ -1514,7 +1589,12 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                                                       const SizedBox(width: 8),
                                                       Expanded(
                                                         child: GestureDetector(
+                                                          behavior:
+                                                              HitTestBehavior
+                                                                  .opaque,
                                                           onTap: () {
+                                                            HapticFeedback
+                                                                .selectionClick();
                                                             setState(() {
                                                               _exercises[idx] =
                                                                   _exercises[idx].copyWith(
@@ -1637,8 +1717,14 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                                                       Expanded(
                                                         child: _buildInputRow(
                                                           label: "Carga (kg)",
-                                                          value: ex.weight
-                                                              .toString(),
+                                                          value: ex.weight %
+                                                                      1 ==
+                                                                  0
+                                                              ? ex.weight
+                                                                  .toInt()
+                                                                  .toString()
+                                                              : ex.weight
+                                                                  .toString(),
                                                           onChanged: (val) {
                                                             _updateExerciseField(
                                                                 idx,
@@ -1682,54 +1768,77 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                                 final isLinked = ex.supersetId != null &&
                                     ex.supersetId ==
                                         _exercises[idx + 1].supersetId;
-                                linkButton = GestureDetector(
-                                  onTap: () {
-                                    setState(() {
-                                      if (isLinked) {
-                                        _exercises[idx] =
-                                            _cloneEx(_exercises[idx], null);
-                                        _exercises[idx + 1] =
-                                            _cloneEx(_exercises[idx + 1], null);
-                                      } else {
-                                        final newId = ex.supersetId ??
-                                            "super-${DateTime.now().millisecondsSinceEpoch}";
-                                        _exercises[idx] =
-                                            _cloneEx(_exercises[idx], newId);
-                                        _exercises[idx + 1] = _cloneEx(
-                                            _exercises[idx + 1], newId);
-                                      }
-                                    });
-                                  },
-                                  child: Padding(
-                                    padding:
-                                        const EdgeInsets.only(bottom: 8),
-                                    child: Center(
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            isLinked
-                                                ? Icons.link
-                                                : Icons.link_off,
+                                linkButton = Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Center(
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        setState(() {
+                                          if (isLinked) {
+                                            _exercises[idx] =
+                                                _cloneEx(_exercises[idx], null);
+                                            _exercises[idx + 1] = _cloneEx(
+                                                _exercises[idx + 1], null);
+                                          } else {
+                                            final newId = ex.supersetId ??
+                                                "super-${DateTime.now().millisecondsSinceEpoch}";
+                                            _exercises[idx] = _cloneEx(
+                                                _exercises[idx], newId);
+                                            _exercises[idx + 1] = _cloneEx(
+                                                _exercises[idx + 1], newId);
+                                          }
+                                        });
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 12, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: isLinked
+                                              ? accentColor.withOpacity(0.14)
+                                              : (isDark
+                                                      ? Colors.white
+                                                      : Colors.black)
+                                                  .withOpacity(0.04),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          border: Border.all(
                                             color: isLinked
-                                                ? accentColor
+                                                ? accentColor.withOpacity(0.45)
                                                 : (isDark
-                                                    ? Colors.white24
-                                                    : const Color(0xFFC7C7CC)),
-                                            size: 18,
+                                                        ? Colors.white
+                                                        : Colors.black)
+                                                    .withOpacity(0.08),
                                           ),
-                                          if (isLinked) ...[
-                                            const SizedBox(width: 4),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              isLinked
+                                                  ? Icons.link
+                                                  : Icons.link_off,
+                                              color: isLinked
+                                                  ? accentColor
+                                                  : textMuted,
+                                              size: 15,
+                                            ),
+                                            const SizedBox(width: 5),
                                             Text(
-                                              "Bi-set conectado",
+                                              isLinked
+                                                  ? "Bi-set conectado"
+                                                  : "Conectar bi-set",
                                               style: TextStyle(
-                                                color: accentColor,
-                                                fontSize: 10,
+                                                color: isLinked
+                                                    ? accentColor
+                                                    : textMuted,
+                                                fontSize: 10.5,
                                                 fontWeight: FontWeight.w700,
                                               ),
                                             ),
                                           ],
-                                        ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1784,7 +1893,25 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                   height: 48,
                   child: ElevatedButton(
                     onPressed: () async {
-                      if (_formKey.currentState!.validate()) {
+                      FocusScope.of(context).unfocus();
+                      if (!_formKey.currentState!.validate()) {
+                        if (_scrollController.hasClients) {
+                          _scrollController.animateTo(
+                            0,
+                            duration: const Duration(milliseconds: 250),
+                            curve: Curves.easeOut,
+                          );
+                        }
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                                "Preencha o nome da rotina e o tempo de descanso!"),
+                            backgroundColor: Colors.redAccent,
+                          ),
+                        );
+                        return;
+                      }
+                      {
                         if (_exercises.isEmpty) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
@@ -1983,12 +2110,13 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                 fontWeight: FontWeight.bold)),
         const SizedBox(height: 4),
         Container(
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+          height: 38,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
           decoration: BoxDecoration(
-            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.04),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08)),
+            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.05),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.10)),
           ),
           child: _SyncedNumberField(
             key: ValueKey(label),
@@ -2004,9 +2132,10 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
       {int? sets, int? reps, double? weight, int? rest}) {
     final cur = _exercises[index];
     final newSets = sets ?? cur.sets;
+    final shouldResize = sets != null && newSets > 0;
 
     List<T>? resize<T>(List<T>? source, T fill) {
-      if (source == null || sets == null || source.length == newSets) {
+      if (source == null || !shouldResize || source.length == newSets) {
         return source;
       }
       final List<T> l = source;
@@ -2025,11 +2154,11 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
         clearRepsPerSet: reps != null,
         weightsPerSet: weight == null ? resize<double>(cur.weightsPerSet, cur.weight) : null,
         repsPerSet: reps == null ? resize<int>(cur.repsPerSet, cur.reps) : null,
-        setTypes: sets != null && cur.setTypes != null
+        setTypes: shouldResize && cur.setTypes != null
             ? List<String>.generate(newSets,
                 (i) => i < cur.setTypes!.length ? cur.setTypes![i] : 'N')
             : null,
-        rirPerSet: sets != null && cur.rirPerSet != null
+        rirPerSet: shouldResize && cur.rirPerSet != null
             ? List<int?>.generate(newSets,
                 (i) => i < cur.rirPerSet!.length ? cur.rirPerSet![i] : null)
             : null,
@@ -3749,6 +3878,7 @@ class _SyncedNumberFieldState extends State<_SyncedNumberField> {
   @override
   void didUpdateWidget(covariant _SyncedNumberField oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (_focus.hasFocus) return;
     final external = _display(widget.value);
     final typedNum = num.tryParse(_ctrl.text.replaceAll(',', '.')) ?? 0;
     final externalNum = num.tryParse(widget.value) ?? 0;
@@ -3775,9 +3905,10 @@ class _SyncedNumberFieldState extends State<_SyncedNumberField> {
       focusNode: _focus,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       textAlign: TextAlign.center,
+      textAlignVertical: TextAlignVertical.center,
       style: TextStyle(
           color: isDark ? Colors.white : const Color(0xFF1C1C1E),
-          fontSize: 12,
+          fontSize: 13,
           fontWeight: FontWeight.bold),
       decoration: const InputDecoration(
         border: InputBorder.none,
