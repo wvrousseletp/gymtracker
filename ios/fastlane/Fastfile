@@ -15,26 +15,13 @@ platform :ios do
     end
   end
 
-  desc "Nuke existing certs and regenerate new ones"
-  lane :nuke_and_generate do
+  desc "Sync existing distribution certificate and provisioning profiles (readonly)"
+  lane :sync_certs do
     setup_ci
-    ENV["FASTLANE_MATCH_READONLY"] = "false"
-    begin
-      match_nuke(
-        type: "appstore",
-        readonly: false,
-        skip_confirmation: true
-      )
-    rescue => e
-      UI.message("Nuke notice: #{e}")
-    end
+    ENV["FASTLANE_MATCH_READONLY"] = "true"
     match(
       type: "appstore",
-      readonly: false,
-      force: true,
-      force_for_new_certificates: true,
-      skip_certificate_matching: true,
-      skip_confirmation: true,
+      readonly: true,
       app_identifier: [
         "com.vicente.losmooscles",
         "com.vicente.losmooscles.watchkitapp",
@@ -44,35 +31,16 @@ platform :ios do
     )
   end
 
-  desc "Alias for nuke_and_generate"
-  lane :generate_certs do
-    nuke_and_generate
-  end
-
-  desc "Release new version to TestFlight"
+  desc "Release new version to TestFlight using existing distribution certificate"
   lane :release do
     setup_ci
-    ENV["FASTLANE_MATCH_READONLY"] = "false"
+    ENV["FASTLANE_MATCH_READONLY"] = "true"
 
-    # Remove stale/revoked cert files from the match storage repo
-    # (does NOT revoke anything on Apple Developer Portal)
-    begin
-      match_nuke(
-        type: "appstore",
-        readonly: false,
-        skip_confirmation: true
-      )
-    rescue => e
-      UI.message("Nuke notice (safe to ignore): #{e}")
-    end
-
-    # Generate a new valid certificate and provisioning profiles
+    # Always reuse the existing distribution certificate and profiles stored in
+    # gymtracker-certs — never nuke or create new distribution certificates.
     match(
       type: "appstore",
-      readonly: false,
-      force: true,
-      force_for_new_certificates: true,
-      skip_confirmation: true,
+      readonly: true,
       app_identifier: [
         "com.vicente.losmooscles",
         "com.vicente.losmooscles.watchkitapp",

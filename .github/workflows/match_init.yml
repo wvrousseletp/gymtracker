@@ -19,7 +19,7 @@ jobs:
           bundler-cache: true
           working-directory: ios
 
-      - name: Fastlane Match (Generate)
+      - name: Fastlane Match (Sync Existing)
         env:
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           MATCH_PAT: ${{ secrets.MATCH_PAT }}
@@ -28,4 +28,4 @@ jobs:
           ASC_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
         run: |
           cd ios
-          bundle exec fastlane nuke_and_generate --verbose
+          bundle exec fastlane sync_certs --verbose
