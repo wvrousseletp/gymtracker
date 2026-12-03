@@ -607,6 +607,7 @@ class WorkoutProvider extends ChangeNotifier {
           isCardio: isCardio,
           allowCardioSets: ex.allowCardioSets,
           supersetId: ex.supersetId,
+      supersetNoRest: ex.supersetNoRest,
           isStationary: ref.isStationary,
           isUnilateral: ex.isUnilateral || ref.isUnilateral,
         );
@@ -733,6 +734,7 @@ class WorkoutProvider extends ChangeNotifier {
       measurementType: ex.measurementType,
       isStationary: ex.isStationary,
       supersetId: ex.supersetId,
+      supersetNoRest: ex.supersetNoRest,
       isUnilateral: ex.isUnilateral,
     );
 
@@ -927,10 +929,91 @@ class WorkoutProvider extends ChangeNotifier {
       isStationary: replacement.isStationary,
       isUnilateral: replacement.isUnilateral,
       supersetId: current.supersetId,
+      supersetNoRest: current.supersetNoRest,
     );
 
     activeWorkout = active.copyWith(exercises: exercises);
     _save();
+  }
+
+  /// Conecta ou desconecta o exercício [exIndex] em Bi-set com o próximo exercício [exIndex + 1] durante o treino.
+  void toggleSupersetWithNext(int exIndex) {
+    final active = activeWorkout;
+    if (active == null) return;
+    if (exIndex < 0 || exIndex >= active.exercises.length - 1) return;
+
+    final exercises = List<ActiveExercise>.from(active.exercises);
+    final cur = exercises[exIndex];
+    final next = exercises[exIndex + 1];
+    final isLinked = cur.supersetId != null &&
+        cur.supersetId!.isNotEmpty &&
+        cur.supersetId == next.supersetId;
+
+    if (isLinked) {
+      final group = _getSupersetGroupIndices(exercises, exIndex);
+      if (group.length <= 2) {
+        for (final i in group) {
+          exercises[i] = exercises[i].copyWith(clearSupersetId: true);
+        }
+      } else {
+        exercises[exIndex] = cur.copyWith(clearSupersetId: true);
+      }
+    } else {
+      final newId = (cur.supersetId != null && cur.supersetId!.isNotEmpty)
+          ? cur.supersetId!
+          : (next.supersetId != null && next.supersetId!.isNotEmpty)
+              ? next.supersetId!
+              : "super-${DateTime.now().millisecondsSinceEpoch}";
+      final noRest = cur.supersetNoRest || next.supersetNoRest;
+      exercises[exIndex] = cur.copyWith(supersetId: newId, supersetNoRest: noRest);
+      exercises[exIndex + 1] =
+          next.copyWith(supersetId: newId, supersetNoRest: noRest);
+    }
+
+    activeWorkout = active.copyWith(exercises: exercises);
+    _save();
+  }
+
+  /// Desconecta todos os exercícios do Bi-set atual durante o treino.
+  void unlinkSuperset(int exIndex) {
+    final active = activeWorkout;
+    if (active == null) return;
+    if (exIndex < 0 || exIndex >= active.exercises.length) return;
+
+    final exercises = List<ActiveExercise>.from(active.exercises);
+    final group = _getSupersetGroupIndices(exercises, exIndex);
+    if (group.length <= 1) return;
+
+    for (final i in group) {
+      exercises[i] = exercises[i].copyWith(clearSupersetId: true);
+    }
+    activeWorkout = active.copyWith(exercises: exercises);
+    _save();
+  }
+
+  /// Alterna entre "descansar ao fechar a rodada" e "sem descanso (alternado contínuo)" para todo o Bi-set.
+  void toggleSupersetNoRest(int exIndex) {
+    final active = activeWorkout;
+    if (active == null) return;
+    if (exIndex < 0 || exIndex >= active.exercises.length) return;
+
+    final exercises = List<ActiveExercise>.from(active.exercises);
+    final group = _getSupersetGroupIndices(exercises, exIndex);
+    if (group.length <= 1) return;
+
+    final newValue = !group.any((i) => exercises[i].supersetNoRest);
+    for (final i in group) {
+      exercises[i] = exercises[i].copyWith(supersetNoRest: newValue);
+    }
+    activeWorkout = active.copyWith(exercises: exercises);
+    _save();
+  }
+
+  /// Retorna os índices contíguos que pertencem ao mesmo Bi-set / Superset de [exIndex].
+  List<int> getSupersetGroupIndices(int exIndex) {
+    final active = activeWorkout;
+    if (active == null) return [exIndex];
+    return _getSupersetGroupIndices(active.exercises, exIndex);
   }
 
   /// Calcula o tempo de descanso adaptativo considerando tipo de série (Aquecimento 'W'),
@@ -1080,6 +1163,8 @@ class WorkoutProvider extends ChangeNotifier {
         ? <int>[exIndex]
         : _getSupersetGroupIndices(exercises, exIndex);
     final bool isInSuperset = supersetIndices.length > 1;
+    final bool groupNoRest = isInSuperset &&
+        supersetIndices.any((i) => exercises[i].supersetNoRest);
 
     if (isTransitionToDone && isInSuperset) {
       // 1. Procura próximo exercício parceiro do Bi-set/Superset na mesma rodada (setIndex)
@@ -1122,7 +1207,7 @@ class WorkoutProvider extends ChangeNotifier {
           int nextSetIdx = nextEx.setsState.indexWhere((done) => !done);
           if (nextSetIdx == -1) nextSetIdx = 0;
           computedExIndex = nextRoundExIdx;
-          if (shouldRest) {
+          if (shouldRest && !groupNoRest) {
             final endTime =
                 DateTime.now().millisecondsSinceEpoch + (effectiveRest * 1000);
             computedRestTimer = WatchRestTimer(
@@ -1638,6 +1723,7 @@ class WorkoutProvider extends ChangeNotifier {
       isCardio: re.isCardio,
       allowCardioSets: re.allowCardioSets,
       supersetId: re.supersetId,
+      supersetNoRest: re.supersetNoRest,
       isUnilateral: activeEx.isUnilateral,
     );
 
@@ -2962,6 +3048,7 @@ class WorkoutProvider extends ChangeNotifier {
             isCardio: ex.isCardio,
             allowCardioSets: ex.allowCardioSets,
             supersetId: ex.supersetId,
+            supersetNoRest: ex.supersetNoRest,
             isUnilateral: ex.isUnilateral,
           );
         }

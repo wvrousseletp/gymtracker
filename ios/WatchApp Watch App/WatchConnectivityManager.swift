@@ -1214,7 +1214,10 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
             isStationary: ex.isStationary,
             instanceId: ex.instanceId,
             weightsPerSet: ex.weightsPerSet,
-            repsPerSet: ex.repsPerSet
+            repsPerSet: ex.repsPerSet,
+            setTypes: ex.setTypes,
+            supersetId: ex.supersetId,
+            supersetNoRest: ex.supersetNoRest
         )
         exercises[exerciseIndex] = updatedEx
         
@@ -1222,9 +1225,98 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
         let isTransitionToDone = !wasDone && isDone
         
         var restTimer = active.restTimer
-        if isTransitionToDone {
+        var currentExIdx = active.currentExerciseIndex
+        let restDuration = isFailure ? (ex.rest + 30) : ex.rest
+
+        // Contiguous Bi-set / Superset group around exerciseIndex
+        var supersetIndices: [Int] = [exerciseIndex]
+        if let supId = ex.supersetId, !supId.isEmpty {
+            var start = exerciseIndex
+            while start > 0 && exercises[start - 1].supersetId == supId {
+                start -= 1
+            }
+            var end = exerciseIndex
+            while end + 1 < exercises.count && exercises[end + 1].supersetId == supId {
+                end += 1
+            }
+            supersetIndices = Array(start...end)
+        }
+        let isInSuperset = supersetIndices.count > 1
+        let groupNoRest = isInSuperset && supersetIndices.contains(where: { exercises[$0].supersetNoRest == true })
+
+        if isTransitionToDone && isInSuperset {
+            // 1. Look for uncompleted partner on the same round (setIndex)
+            var partnerIdx: Int? = nil
+            for idx in supersetIndices where idx > exerciseIndex {
+                if setIndex < exercises[idx].setsState.count && !exercises[idx].setsState[setIndex] {
+                    partnerIdx = idx
+                    break
+                }
+            }
+            if partnerIdx == nil {
+                for idx in supersetIndices where idx < exerciseIndex {
+                    if setIndex < exercises[idx].setsState.count && !exercises[idx].setsState[setIndex] {
+                        partnerIdx = idx
+                        break
+                    }
+                }
+            }
+
+            if let pIdx = partnerIdx {
+                // Direct switch to Bi-set partner with no rest
+                currentExIdx = pIdx
+                restTimer = nil
+                #if os(watchOS)
+                WKInterfaceDevice.current().play(.directionUp)
+                #endif
+            } else if let nextRoundIdx = supersetIndices.first(where: { exercises[$0].setsState.contains(false) }) {
+                // Finished round — back to first exercise in the Bi-set
+                let nextEx = exercises[nextRoundIdx]
+                let nextSetIdx = nextEx.setsState.firstIndex(of: false) ?? 0
+                currentExIdx = nextRoundIdx
+                if restDuration > 0 && !groupNoRest {
+                    let endTime = Int64(Date().timeIntervalSince1970 * 1000) + Int64(restDuration * 1000)
+                    restTimer = WatchRestTimer(
+                        endTime: endTime,
+                        totalSeconds: restDuration,
+                        nextExerciseName: nextEx.name,
+                        nextSetNum: nextSetIdx + 1,
+                        isPrep: false,
+                        nextTargetReps: nextEx.repsForSet(nextSetIdx),
+                        nextTargetWeight: nextEx.weightForSet(nextSetIdx)
+                    )
+                } else {
+                    restTimer = nil
+                    #if os(watchOS)
+                    WKInterfaceDevice.current().play(.directionUp)
+                    #endif
+                }
+            } else {
+                // Whole Bi-set finished — advance outside group
+                let lastInGroup = supersetIndices.last ?? exerciseIndex
+                if lastInGroup + 1 < exercises.count {
+                    let nextEx = exercises[lastInGroup + 1]
+                    currentExIdx = lastInGroup + 1
+                    if restDuration > 0 {
+                        let endTime = Int64(Date().timeIntervalSince1970 * 1000) + Int64(restDuration * 1000)
+                        restTimer = WatchRestTimer(
+                            endTime: endTime,
+                            totalSeconds: restDuration,
+                            nextExerciseName: nextEx.name,
+                            nextSetNum: 1,
+                            isPrep: false,
+                            nextTargetReps: nextEx.repsForSet(0),
+                            nextTargetWeight: nextEx.weightForSet(0)
+                        )
+                    } else {
+                        restTimer = nil
+                    }
+                } else {
+                    restTimer = nil
+                }
+            }
+        } else if isTransitionToDone {
             let nextSetNum = setIndex + 2
-            let restDuration = isFailure ? (ex.rest + 30) : ex.rest
             if restDuration > 0 {
                 if nextSetNum <= ex.sets {
                     let nextIdx = nextSetNum - 1
@@ -1252,15 +1344,13 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
                     )
                 }
             }
+            if isDone && setsState.allSatisfy({ $0 }) {
+                if currentExIdx + 1 < exercises.count {
+                    currentExIdx += 1
+                }
+            }
         } else if !isDone {
             restTimer = nil
-        }
-        
-        var currentExIdx = active.currentExerciseIndex
-        if isDone && setsState.allSatisfy({ $0 }) {
-            if currentExIdx + 1 < exercises.count {
-                currentExIdx += 1
-            }
         }
         
         let elapsed = max(0, Int(clamping: Int64(Date().timeIntervalSince1970) - (active.startTime / 1000)))

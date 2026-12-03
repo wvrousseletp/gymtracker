@@ -76,7 +76,8 @@ class RoutineExercise {
   // Cardio-specific fields
   final bool isCardio; // Se true, usa distance/duration em vez de sets/reps
   final bool allowCardioSets;
-  final String? supersetId; // Se true, permite múltiplos sets (para HIIT)
+  final String? supersetId;
+  final bool supersetNoRest;
   final bool isUnilateral;
 
   RoutineExercise({
@@ -93,6 +94,7 @@ class RoutineExercise {
     this.isCardio = false,
     this.allowCardioSets = false,
     this.supersetId,
+    this.supersetNoRest = false,
     this.isUnilateral = false,
   });
 
@@ -108,6 +110,7 @@ class RoutineExercise {
     bool? isCardio,
     bool? allowCardioSets,
     String? supersetId,
+    bool? supersetNoRest,
     bool clearSupersetId = false,
     bool clearWeightsPerSet = false,
     bool clearRepsPerSet = false,
@@ -128,6 +131,9 @@ class RoutineExercise {
       isCardio: isCardio ?? this.isCardio,
       allowCardioSets: allowCardioSets ?? this.allowCardioSets,
       supersetId: clearSupersetId ? null : (supersetId ?? this.supersetId),
+      supersetNoRest: clearSupersetId
+          ? false
+          : (supersetNoRest ?? this.supersetNoRest),
       isUnilateral: isUnilateral ?? this.isUnilateral,
     );
   }
@@ -146,6 +152,7 @@ class RoutineExercise {
     'isCardio': isCardio,
     'allowCardioSets': allowCardioSets,
     'supersetId': supersetId,
+    'supersetNoRest': supersetNoRest,
     'isUnilateral': isUnilateral,
   };
 
@@ -174,6 +181,7 @@ class RoutineExercise {
       isCardio: json['isCardio'] ?? false,
       allowCardioSets: json['allowCardioSets'] ?? false,
       supersetId: json['supersetId'],
+      supersetNoRest: json['supersetNoRest'] ?? false,
       isUnilateral: json['isUnilateral'] ?? false,
     );
   }
@@ -223,6 +231,7 @@ class ActiveExercise {
   final bool isCardio;
   final bool allowCardioSets;
   final String? supersetId;
+  final bool supersetNoRest;
   final bool isStationary;
   final bool isUnilateral;
   // Single cardio session data (for non-set cardio)
@@ -250,6 +259,7 @@ class ActiveExercise {
     this.isCardio = false,
     this.allowCardioSets = false,
     this.supersetId,
+    this.supersetNoRest = false,
     this.isStationary = false,
     this.isUnilateral = false,
     this.singleCardioSession,
@@ -277,6 +287,7 @@ class ActiveExercise {
     'isCardio': isCardio,
     'allowCardioSets': allowCardioSets,
     'supersetId': supersetId,
+    'supersetNoRest': supersetNoRest,
     'isStationary': isStationary,
     'isUnilateral': isUnilateral,
     'singleCardioSession': singleCardioSession?.toJson(),
@@ -321,6 +332,7 @@ class ActiveExercise {
           measurementTypeFromString(json['measurementType'] ?? 'reps') != MeasurementType.time,
       allowCardioSets: json['allowCardioSets'] ?? false,
       supersetId: json['supersetId'],
+      supersetNoRest: json['supersetNoRest'] ?? false,
       isStationary: json['isStationary'] ?? false,
       isUnilateral: json['isUnilateral'] ?? false,
       singleCardioSession: json['singleCardioSession'] != null
@@ -351,6 +363,8 @@ class ActiveExercise {
     bool? isCardio,
     bool? allowCardioSets,
     String? supersetId,
+    bool? supersetNoRest,
+    bool clearSupersetId = false,
     bool? isStationary,
     bool? isUnilateral,
     PerformedCardio? singleCardioSession,
@@ -376,7 +390,10 @@ class ActiveExercise {
       rirPerSet: rirPerSet ?? this.rirPerSet,
       isCardio: isCardio ?? this.isCardio,
       allowCardioSets: allowCardioSets ?? this.allowCardioSets,
-      supersetId: supersetId ?? this.supersetId,
+      supersetId: clearSupersetId ? null : (supersetId ?? this.supersetId),
+      supersetNoRest: clearSupersetId
+          ? false
+          : (supersetNoRest ?? this.supersetNoRest),
       isStationary: isStationary ?? this.isStationary,
       isUnilateral: isUnilateral ?? this.isUnilateral,
       singleCardioSession: singleCardioSession ?? this.singleCardioSession,

@@ -139,7 +139,9 @@ class WatchLocalWorkoutManager {
                 failureReps: Array(repeating: nil, count: targetSets),
                 isStationary: libEx?.isStationary ?? false,
                 weightsPerSet: targetWeightsPerSet,
-                repsPerSet: targetRepsPerSet
+                repsPerSet: targetRepsPerSet,
+                supersetId: re.supersetId,
+                supersetNoRest: re.supersetNoRest
             )
             activeExercises.append(activeEx)
         }

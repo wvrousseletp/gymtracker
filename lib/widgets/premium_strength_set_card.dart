@@ -18,6 +18,7 @@ class PremiumStrengthSetCard extends StatefulWidget {
   final void Function(double weight, int reps)? onSaveValues;
   final void Function(String type)? onTypeChanged;
   final void Function(int? rir)? onRirChanged;
+  final String? customDoneLabel;
 
   const PremiumStrengthSetCard({
     super.key,
@@ -34,6 +35,7 @@ class PremiumStrengthSetCard extends StatefulWidget {
     this.onSaveValues,
     this.onTypeChanged,
     this.onRirChanged,
+    this.customDoneLabel,
   });
 
   @override
@@ -1214,12 +1216,15 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                           color: headerPillText,
                         ),
                         label: Text(
-                          isWarmup ? "CONCLUIR AQUEC." : "CONCLUIR SÉRIE",
+                          widget.customDoneLabel ??
+                              (isWarmup ? "CONCLUIR AQUEC." : "CONCLUIR SÉRIE"),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontWeight: FontWeight.w900,
-                            fontSize: 13.5,
+                            fontSize: 13,
                             color: headerPillText,
-                            letterSpacing: 0.6,
+                            letterSpacing: 0.4,
                           ),
                         ),
                         style: ElevatedButton.styleFrom(

@@ -968,6 +968,7 @@ class FirebaseSyncService {
         isCardio: ex.isCardio,
         allowCardioSets: ex.allowCardioSets,
         supersetId: ex.supersetId,
+        supersetNoRest: ex.supersetNoRest,
         isUnilateral: ex.isUnilateral,
       );
     }).toList();

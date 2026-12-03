@@ -38,9 +38,11 @@ struct WatchRoutineExercise: Codable, Identifiable {
     let weight: Double
     let weightsPerSet: [Double]?
     let repsPerSet: [Int]?
+    let supersetId: String?
+    let supersetNoRest: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case exerciseId, sets, reps, rest, weight, weightsPerSet, repsPerSet
+        case exerciseId, sets, reps, rest, weight, weightsPerSet, repsPerSet, supersetId, supersetNoRest
     }
 
     init(from decoder: Decoder) throws {
@@ -87,6 +89,8 @@ struct WatchRoutineExercise: Codable, Identifiable {
         } else {
             repsPerSet = nil
         }
+        supersetId = try? container.decodeIfPresent(String.self, forKey: .supersetId)
+        supersetNoRest = try? container.decodeIfPresent(Bool.self, forKey: .supersetNoRest)
     }
 }
 
@@ -388,6 +392,8 @@ struct WatchActiveExercise: Codable, Identifiable {
     var failureReport: [Bool]
     let failureReps: [Int?]
     let isStationary: Bool
+    let supersetId: String?
+    let supersetNoRest: Bool?
 
     func isWarmupSet(_ index: Int) -> Bool {
         if let types = setTypes, index >= 0 && index < types.count {
@@ -428,14 +434,14 @@ struct WatchActiveExercise: Codable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case instanceId, name, muscle, sets, reps, rest, weight, weightsPerSet, repsPerSet, setTypes, setsState, measurementType, executionType, performedCardios, failureReport, failureReps, isStationary
+        case instanceId, name, muscle, sets, reps, rest, weight, weightsPerSet, repsPerSet, setTypes, setsState, measurementType, executionType, performedCardios, failureReport, failureReps, isStationary, supersetId, supersetNoRest
     }
 
     private enum ExtraKeys: String, CodingKey {
         case id
     }
 
-    init(name: String, muscle: String, sets: Int, reps: Int, rest: Int, weight: Double, setsState: [Bool], measurementType: String, executionType: String?, performedCardios: [WatchPerformedCardio?], failureReport: [Bool], failureReps: [Int?], isStationary: Bool = false, instanceId: String = UUID().uuidString, weightsPerSet: [Double]? = nil, repsPerSet: [Int]? = nil, setTypes: [String]? = nil) {
+    init(name: String, muscle: String, sets: Int, reps: Int, rest: Int, weight: Double, setsState: [Bool], measurementType: String, executionType: String?, performedCardios: [WatchPerformedCardio?], failureReport: [Bool], failureReps: [Int?], isStationary: Bool = false, instanceId: String = UUID().uuidString, weightsPerSet: [Double]? = nil, repsPerSet: [Int]? = nil, setTypes: [String]? = nil, supersetId: String? = nil, supersetNoRest: Bool? = nil) {
         self.instanceId = instanceId
         self.name = name
         self.muscle = muscle
@@ -453,6 +459,8 @@ struct WatchActiveExercise: Codable, Identifiable {
         self.failureReport = failureReport
         self.failureReps = failureReps
         self.isStationary = isStationary
+        self.supersetId = supersetId
+        self.supersetNoRest = supersetNoRest
     }
 
     init(from decoder: Decoder) throws {
@@ -467,6 +475,8 @@ struct WatchActiveExercise: Codable, Identifiable {
         measurementType = (try? container.decode(String.self, forKey: .measurementType)) ?? (isCardioName ? "time" : "reps")
         executionType = try? container.decodeIfPresent(String.self, forKey: .executionType)
         isStationary = (try? container.decode(Bool.self, forKey: .isStationary)) ?? false
+        supersetId = try? container.decodeIfPresent(String.self, forKey: .supersetId)
+        supersetNoRest = try? container.decodeIfPresent(Bool.self, forKey: .supersetNoRest)
 
         if let val = try? container.decode(Int.self, forKey: .sets) {
             sets = val

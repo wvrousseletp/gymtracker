@@ -351,6 +351,7 @@ class RoutinesTab extends StatelessWidget {
                                       isCardio: e.isCardio,
                                       allowCardioSets: e.allowCardioSets,
                                       supersetId: e.supersetId,
+                                supersetNoRest: e.supersetNoRest,
                                       isUnilateral: e.isUnilateral,
                                     ))
                                 .toList();
@@ -707,6 +708,7 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
             isCardio: e.isCardio,
             allowCardioSets: e.allowCardioSets,
             supersetId: e.supersetId,
+            supersetNoRest: e.supersetNoRest,
             isUnilateral: e.isUnilateral,
           );
         }
@@ -1768,78 +1770,166 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                                 final isLinked = ex.supersetId != null &&
                                     ex.supersetId ==
                                         _exercises[idx + 1].supersetId;
+                                final isNoRest = isLinked &&
+                                    (ex.supersetNoRest ||
+                                        _exercises[idx + 1].supersetNoRest);
                                 linkButton = Padding(
                                   padding: const EdgeInsets.only(bottom: 8),
                                   child: Center(
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () {
-                                        HapticFeedback.selectionClick();
-                                        setState(() {
-                                          if (isLinked) {
-                                            _exercises[idx] =
-                                                _cloneEx(_exercises[idx], null);
-                                            _exercises[idx + 1] = _cloneEx(
-                                                _exercises[idx + 1], null);
-                                          } else {
-                                            final newId = ex.supersetId ??
-                                                "super-${DateTime.now().millisecondsSinceEpoch}";
-                                            _exercises[idx] = _cloneEx(
-                                                _exercises[idx], newId);
-                                            _exercises[idx + 1] = _cloneEx(
-                                                _exercises[idx + 1], newId);
-                                          }
-                                        });
-                                      },
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 12, vertical: 5),
-                                        decoration: BoxDecoration(
-                                          color: isLinked
-                                              ? accentColor.withOpacity(0.14)
-                                              : (isDark
-                                                      ? Colors.white
-                                                      : Colors.black)
-                                                  .withOpacity(0.04),
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          border: Border.all(
-                                            color: isLinked
-                                                ? accentColor.withOpacity(0.45)
-                                                : (isDark
-                                                        ? Colors.white
-                                                        : Colors.black)
-                                                    .withOpacity(0.08),
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              isLinked
-                                                  ? Icons.link
-                                                  : Icons.link_off,
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      alignment: WrapAlignment.center,
+                                      children: [
+                                        GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: () {
+                                            HapticFeedback.selectionClick();
+                                            setState(() {
+                                              if (isLinked) {
+                                                _exercises[idx] = _cloneEx(
+                                                    _exercises[idx], null);
+                                                _exercises[idx + 1] = _cloneEx(
+                                                    _exercises[idx + 1], null);
+                                              } else {
+                                                final newId = ex.supersetId ??
+                                                    "super-${DateTime.now().millisecondsSinceEpoch}";
+                                                _exercises[idx] = _cloneEx(
+                                                    _exercises[idx], newId);
+                                                _exercises[idx + 1] = _cloneEx(
+                                                    _exercises[idx + 1], newId);
+                                              }
+                                            });
+                                          },
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 12, vertical: 5),
+                                            decoration: BoxDecoration(
                                               color: isLinked
-                                                  ? accentColor
-                                                  : textMuted,
-                                              size: 15,
-                                            ),
-                                            const SizedBox(width: 5),
-                                            Text(
-                                              isLinked
-                                                  ? "Bi-set conectado"
-                                                  : "Conectar bi-set",
-                                              style: TextStyle(
+                                                  ? accentColor.withOpacity(0.14)
+                                                  : (isDark
+                                                          ? Colors.white
+                                                          : Colors.black)
+                                                      .withOpacity(0.04),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              border: Border.all(
                                                 color: isLinked
                                                     ? accentColor
-                                                    : textMuted,
-                                                fontSize: 10.5,
-                                                fontWeight: FontWeight.w700,
+                                                        .withOpacity(0.45)
+                                                    : (isDark
+                                                            ? Colors.white
+                                                            : Colors.black)
+                                                        .withOpacity(0.08),
                                               ),
                                             ),
-                                          ],
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  isLinked
+                                                      ? Icons.link
+                                                      : Icons.link_off,
+                                                  color: isLinked
+                                                      ? accentColor
+                                                      : textMuted,
+                                                  size: 15,
+                                                ),
+                                                const SizedBox(width: 5),
+                                                Text(
+                                                  isLinked
+                                                      ? "Bi-set conectado"
+                                                      : "Conectar bi-set",
+                                                  style: TextStyle(
+                                                    color: isLinked
+                                                        ? accentColor
+                                                        : textMuted,
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                        if (isLinked)
+                                          GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: () {
+                                              HapticFeedback.selectionClick();
+                                              setState(() {
+                                                final nextVal = !isNoRest;
+                                                final supId = ex.supersetId;
+                                                for (int i = 0;
+                                                    i < _exercises.length;
+                                                    i++) {
+                                                  if (_exercises[i]
+                                                          .supersetId ==
+                                                      supId) {
+                                                    _exercises[i] =
+                                                        _exercises[i].copyWith(
+                                                            supersetNoRest:
+                                                                nextVal);
+                                                  }
+                                                }
+                                              });
+                                            },
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 5),
+                                              decoration: BoxDecoration(
+                                                color: isNoRest
+                                                    ? Colors.orange
+                                                        .withOpacity(0.18)
+                                                    : (isDark
+                                                            ? Colors.white
+                                                            : Colors.black)
+                                                        .withOpacity(0.04),
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                                border: Border.all(
+                                                  color: isNoRest
+                                                      ? Colors.orange
+                                                          .withOpacity(0.55)
+                                                      : (isDark
+                                                              ? Colors.white
+                                                              : Colors.black)
+                                                          .withOpacity(0.08),
+                                                ),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    isNoRest
+                                                        ? Icons.bolt_rounded
+                                                        : Icons.timer_outlined,
+                                                    color: isNoRest
+                                                        ? Colors.orange
+                                                        : textMuted,
+                                                    size: 14,
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    isNoRest
+                                                        ? "Sem descanso"
+                                                        : "Descanso na rodada",
+                                                    style: TextStyle(
+                                                      color: isNoRest
+                                                          ? Colors.orange
+                                                          : textMuted,
+                                                      fontSize: 10.5,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                 );
@@ -2045,6 +2135,7 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                                 isCardio: e.isCardio,
                                 allowCardioSets: e.allowCardioSets,
                                 supersetId: e.supersetId,
+                                supersetNoRest: e.supersetNoRest,
                                 isUnilateral: e.isUnilateral,
                               );
                             }).toList();

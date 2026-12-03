@@ -4214,6 +4214,291 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
               );
             }),
 
+          // Banner de Bi-set / Botão rápido para ligar Bi-set no meio do treino
+          Builder(builder: (context) {
+            if (widget.activeWorkout.executionType ==
+                RoutineExecutionType.circuit) {
+              return const SizedBox.shrink();
+            }
+            final wp = widget.provider.workoutProvider;
+            if (wp == null) return const SizedBox.shrink();
+            final group = wp.getSupersetGroupIndices(exIdx);
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            final textPrimary = isDark ? Colors.white : const Color(0xFF1C1C1E);
+            final muted = isDark ? Colors.white60 : const Color(0xFF6E6E73);
+
+            if (group.length > 1) {
+              final isNoRest = group.any(
+                  (i) => widget.activeWorkout.exercises[i].supersetNoRest);
+              final maxRounds = group
+                  .map((i) => widget.activeWorkout.exercises[i].sets)
+                  .fold<int>(0, (a, b) => a > b ? a : b);
+              final minDone = group
+                  .map((i) => widget.activeWorkout.exercises[i].setsState
+                      .where((d) => d)
+                      .length)
+                  .fold<int>(maxRounds, (a, b) => a < b ? a : b);
+              final currentRound = (minDone + 1).clamp(1, maxRounds > 0 ? maxRounds : 1);
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: accentColor.withOpacity(isDark ? 0.10 : 0.07),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: accentColor.withOpacity(isDark ? 0.35 : 0.28),
+                    width: 1.2,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.link_rounded, size: 15, color: accentColor),
+                        const SizedBox(width: 5),
+                        Text(
+                          "${group.length == 2 ? 'BI-SET' : 'SUPERSET'} • Rodada $currentRound/$maxRounds",
+                          style: TextStyle(
+                            color: accentColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                        const Spacer(),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            wp.toggleSupersetNoRest(exIdx);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: isNoRest
+                                  ? Colors.orange.withOpacity(0.18)
+                                  : (isDark ? Colors.white : Colors.black)
+                                      .withOpacity(0.06),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: isNoRest
+                                    ? Colors.orange.withOpacity(0.55)
+                                    : (isDark ? Colors.white : Colors.black)
+                                        .withOpacity(0.10),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  isNoRest
+                                      ? Icons.bolt_rounded
+                                      : Icons.timer_outlined,
+                                  size: 12,
+                                  color: isNoRest ? Colors.orange : muted,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  isNoRest ? "Sem descanso" : "Descanso/rodada",
+                                  style: TextStyle(
+                                    color: isNoRest ? Colors.orange : muted,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            wp.unlinkSuperset(exIdx);
+                          },
+                          child: Tooltip(
+                            message: "Desconectar bi-set",
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Icon(Icons.link_off_rounded,
+                                  size: 16, color: muted),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: List.generate(group.length, (pos) {
+                        final gIdx = group[pos];
+                        final gEx = widget.activeWorkout.exercises[gIdx];
+                        final isCurrent = gIdx == exIdx;
+                        final doneCount =
+                            gEx.setsState.where((d) => d).length;
+                        final letter = String.fromCharCode(65 + pos); // A, B, C
+                        return Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                                right: pos < group.length - 1 ? 6 : 0),
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                if (!isCurrent) {
+                                  HapticFeedback.selectionClick();
+                                  widget.provider
+                                      .setCurrentExerciseIndex(gIdx);
+                                }
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 9, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: isCurrent
+                                      ? accentColor
+                                          .withOpacity(isDark ? 0.24 : 0.18)
+                                      : (isDark ? Colors.white : Colors.black)
+                                          .withOpacity(0.04),
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border.all(
+                                    color: isCurrent
+                                        ? accentColor
+                                        : (isDark ? Colors.white : Colors.black)
+                                            .withOpacity(0.08),
+                                    width: isCurrent ? 1.4 : 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 18,
+                                      height: 18,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: isCurrent
+                                            ? accentColor
+                                            : (isDark
+                                                    ? Colors.white
+                                                    : Colors.black)
+                                                .withOpacity(0.10),
+                                        borderRadius: BorderRadius.circular(5),
+                                      ),
+                                      child: Text(
+                                        letter,
+                                        style: TextStyle(
+                                          color: isCurrent
+                                              ? (accentColor
+                                                          .computeLuminance() >
+                                                      0.5
+                                                  ? Colors.black
+                                                  : Colors.white)
+                                              : muted,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            gEx.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: isCurrent
+                                                  ? textPrimary
+                                                  : muted,
+                                              fontSize: 11,
+                                              fontWeight: isCurrent
+                                                  ? FontWeight.w800
+                                                  : FontWeight.w600,
+                                            ),
+                                          ),
+                                          Text(
+                                            "$doneCount/${gEx.sets} séries",
+                                            style: TextStyle(
+                                              color: isCurrent
+                                                  ? accentColor
+                                                  : muted.withOpacity(0.75),
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            if (exIdx < widget.activeWorkout.exercises.length - 1) {
+              final nextEx = widget.activeWorkout.exercises[exIdx + 1];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      wp.toggleSupersetWithNext(exIdx);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: (isDark ? Colors.white : Colors.black)
+                            .withOpacity(0.045),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: (isDark ? Colors.white : Colors.black)
+                              .withOpacity(0.09),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.link_rounded, size: 14, color: accentColor),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              "Fazer em bi-set com ${nextEx.name}",
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return const SizedBox.shrink();
+          }),
+
           // Lista de Séries ou Sessão de Cardio Única
           Builder(builder: (context) {
             // For single cardio sessions, show one input instead of multiple sets
@@ -4246,6 +4531,17 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
 
             // Traditional sets or cardio with sets (HIIT)
             final activeSetIdx = ex.setsState.indexOf(false);
+            final wp = widget.provider.workoutProvider;
+            final supersetGroup =
+                widget.activeWorkout.executionType ==
+                        RoutineExecutionType.circuit
+                    ? <int>[exIdx]
+                    : (wp?.getSupersetGroupIndices(exIdx) ?? <int>[exIdx]);
+            final isInSuperset = supersetGroup.length > 1;
+            final groupNoRest = isInSuperset &&
+                supersetGroup.any(
+                    (i) => widget.activeWorkout.exercises[i].supersetNoRest);
+
             return ListView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -4283,6 +4579,55 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                   );
                 } else {
                   final ghostSet = widget.provider.workoutProvider?.getLastPerformance(ex.name);
+                  String? smartDoneLabel;
+                  if (isActive && isInSuperset) {
+                    int partnerIdx = -1;
+                    for (final gIdx in supersetGroup) {
+                      final gEx = widget.activeWorkout.exercises[gIdx];
+                      if (gIdx > exIdx &&
+                          setIdx < gEx.setsState.length &&
+                          !gEx.setsState[setIdx]) {
+                        partnerIdx = gIdx;
+                        break;
+                      }
+                    }
+                    if (partnerIdx == -1) {
+                      for (final gIdx in supersetGroup) {
+                        final gEx = widget.activeWorkout.exercises[gIdx];
+                        if (gIdx < exIdx &&
+                            setIdx < gEx.setsState.length &&
+                            !gEx.setsState[setIdx]) {
+                          partnerIdx = gIdx;
+                          break;
+                        }
+                      }
+                    }
+                    if (partnerIdx != -1) {
+                      final pName = widget
+                          .activeWorkout.exercises[partnerIdx].name
+                          .toUpperCase();
+                      smartDoneLabel = "IR P/ $pName";
+                    } else {
+                      final anyMoreInGroup = supersetGroup.any((gIdx) {
+                        final gEx = widget.activeWorkout.exercises[gIdx];
+                        for (int s = 0; s < gEx.setsState.length; s++) {
+                          if (gIdx == exIdx && s == setIdx) continue;
+                          if (!gEx.setsState[s]) return true;
+                        }
+                        return false;
+                      });
+                      if (!anyMoreInGroup) {
+                        smartDoneLabel = "CONCLUIR BI-SET";
+                      } else if (groupNoRest) {
+                        final firstName = widget
+                            .activeWorkout.exercises[supersetGroup.first].name
+                            .toUpperCase();
+                        smartDoneLabel = "VOLTAR P/ $firstName";
+                      } else {
+                        smartDoneLabel = "CONCLUIR RODADA";
+                      }
+                    }
+                  }
                   final card = PremiumStrengthSetCard(
                     key: _getOrCreateKey(exIdx, setIdx),
                     setIndex: setIdx,
@@ -4292,6 +4637,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                     isActive: isActive,
                     isFailure: isFailure,
                     accentColor: accentColor,
+                    customDoneLabel: smartDoneLabel,
                     onEditTap: () async {
                       final currentWeight = ex.weightsPerSet != null && setIdx < ex.weightsPerSet!.length
                           ? ex.weightsPerSet![setIdx]

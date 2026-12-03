@@ -164,6 +164,50 @@ struct ActiveWorkoutView: View {
         selectedSetIndexMap[key] = setIndex
     }
 
+    private func supersetGroupIndices(for exIndex: Int, in exercises: [WatchActiveExercise]) -> [Int] {
+        guard exIndex >= 0 && exIndex < exercises.count,
+              let supId = exercises[exIndex].supersetId,
+              !supId.isEmpty else {
+            return [exIndex]
+        }
+        var start = exIndex
+        while start > 0 && exercises[start - 1].supersetId == supId {
+            start -= 1
+        }
+        var end = exIndex
+        while end + 1 < exercises.count && exercises[end + 1].supersetId == supId {
+            end += 1
+        }
+        return Array(start...end)
+    }
+
+    private func nextBiSetPartnerName(for exIndex: Int, setIdx: Int, in exercises: [WatchActiveExercise]) -> String? {
+        let group = supersetGroupIndices(for: exIndex, in: exercises)
+        guard group.count > 1 else { return nil }
+        for idx in group where idx > exIndex {
+            if setIdx < exercises[idx].setsState.count && !exercises[idx].setsState[setIdx] {
+                return exercises[idx].name
+            }
+        }
+        for idx in group where idx < exIndex {
+            if setIdx < exercises[idx].setsState.count && !exercises[idx].setsState[setIdx] {
+                return exercises[idx].name
+            }
+        }
+        let groupNoRest = group.contains(where: { exercises[$0].supersetNoRest == true })
+        if groupNoRest {
+            let hasMore = group.contains { gIdx in
+                exercises[gIdx].setsState.enumerated().contains { s, done in
+                    !(gIdx == exIndex && s == setIdx) && !done
+                }
+            }
+            if hasMore, let firstIdx = group.first {
+                return exercises[firstIdx].name
+            }
+        }
+        return nil
+    }
+
     private func checkAllSetsCompleted(activeWorkout: WatchActiveWorkoutState, overridingSet: (exIdx: Int, setIdx: Int, isDone: Bool)?) -> Bool {
         for (exIdx, exercise) in activeWorkout.exercises.enumerated() {
             for (setIdx, isDone) in exercise.setsState.enumerated() {
@@ -963,6 +1007,27 @@ struct ActiveWorkoutView: View {
                             }
                     )
                     
+                    // 1.5 Bi-set badge when exercise belongs to a superset group
+                    let supersetIndices = supersetGroupIndices(for: exIndex, in: activeWorkout.exercises)
+                    if supersetIndices.count > 1,
+                       let posInGroup = supersetIndices.firstIndex(of: exIndex) {
+                        let nextPartnerIdx = supersetIndices[(posInGroup + 1) % supersetIndices.count]
+                        let partnerName = activeWorkout.exercises[nextPartnerIdx].name
+                        HStack(spacing: 4) {
+                            Image(systemName: "link")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(.cyan)
+                            Text("BI-SET \(posInGroup + 1)/\(supersetIndices.count) • \(partnerName)")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundColor(.cyan)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color.cyan.opacity(0.16))
+                        .cornerRadius(7)
+                    }
+
                     // 2. Compact Horizontal Sets Row (Tappable circles/capsules)
                     let activeSetIdx = getSelectedSetIndex(for: exercise, index: exIndex)
                     
@@ -1104,9 +1169,26 @@ struct ActiveWorkoutView: View {
                                 let isCompleted = (activeSetIdx >= 0 && activeSetIdx < exercise.setsState.count) ? exercise.setsState[activeSetIdx] : false
                                 let isWarmup = exercise.isWarmupSet(activeSetIdx)
                                 let ctaColor: Color = isCompleted ? Color.gray.opacity(0.32) : (isWarmup ? Color.orange : Color.green)
-                                let ctaTitle = isWarmup
-                                    ? (isCompleted ? "AQUEC. FEITO" : "CONCLUIR AQUEC.")
-                                    : (isCompleted ? "SÉRIE \(activeSetIdx + 1) FEITA" : "CONCLUIR SÉRIE \(activeSetIdx + 1)")
+                                let supersetPartnerName = nextBiSetPartnerName(
+                                    for: exIndex,
+                                    setIdx: activeSetIdx,
+                                    in: activeWorkout.exercises
+                                )
+                                let ctaTitle: String = {
+                                    if isWarmup {
+                                        return isCompleted ? "AQUEC. FEITO" : "CONCLUIR AQUEC."
+                                    }
+                                    if isCompleted {
+                                        return "SÉRIE \(activeSetIdx + 1) FEITA"
+                                    }
+                                    if let partner = supersetPartnerName {
+                                        return "IR P/ \(partner.uppercased())"
+                                    }
+                                    if supersetIndices.count > 1 {
+                                        return "CONCLUIR RODADA"
+                                    }
+                                    return "CONCLUIR SÉRIE \(activeSetIdx + 1)"
+                                }()
                                 HStack(spacing: 5) {
                                     Image(systemName: isCompleted ? "checkmark.circle.fill" : (isWarmup ? "flame.fill" : "checkmark"))
                                         .font(.system(size: 12, weight: .black))
