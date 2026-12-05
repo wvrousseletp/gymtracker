@@ -1408,7 +1408,7 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                           hasFailRep
                               ? (isTime
                                   ? "Falha ${failRep}s"
-                                  : "Falha ${failRep}ª")
+                                  : "Falha $failRepª")
                               : "Falha",
                           style: const TextStyle(
                             color: Colors.redAccent,
