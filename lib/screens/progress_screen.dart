@@ -333,21 +333,28 @@ class _HistoryTabState extends State<HistoryTab> {
               if (monthLogs.isEmpty) return const SizedBox.shrink();
 
               double monthVolume = 0;
-              int monthMinutes = 0;
+              int monthSeconds = 0;
               for (final log in monthLogs) {
-                monthMinutes += log.duration;
-                for (final ex in log.exercises) {
-                  if (ex.completedSets > 0 && ex.weight > 0 && ex.reps > 0) {
-                    monthVolume += ex.weight * ex.reps * ex.completedSets;
+                monthSeconds += log.duration;
+                if (log.totalWeight > 0) {
+                  monthVolume += log.totalWeight;
+                } else {
+                  for (final ex in log.exercises) {
+                    if (ex.completedSets > 0 && ex.weight > 0 && ex.reps > 0) {
+                      monthVolume += ex.weight * ex.reps * ex.completedSets;
+                    }
                   }
                 }
               }
+              final int monthMinutes = monthSeconds ~/ 60;
+              final int h = monthMinutes ~/ 60;
+              final int m = monthMinutes % 60;
               final volLabel = monthVolume >= 1000
                   ? "${(monthVolume / 1000).toStringAsFixed(1)}t"
                   : "${monthVolume.toStringAsFixed(0)}kg";
-              final hoursLabel = monthMinutes >= 60
-                  ? "${(monthMinutes / 60).toStringAsFixed(1)}h"
-                  : "${monthMinutes}m";
+              final hoursLabel = h > 0
+                  ? (m > 0 ? "${h}h ${m}m" : "${h}h")
+                  : "${monthMinutes}min";
 
               return Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
@@ -367,7 +374,7 @@ class _HistoryTabState extends State<HistoryTab> {
                       Container(width: 1, height: 24, color: (isDark ? Colors.white : Colors.black).withOpacity(0.08)),
                       Column(
                         children: [
-                          Text("VOLUME", style: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF8E8E93), fontSize: 9, fontWeight: FontWeight.w800)),
+                          Text("VOLUME (MÊS)", style: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF8E8E93), fontSize: 9, fontWeight: FontWeight.w800)),
                           const SizedBox(height: 2),
                           Text(volLabel, style: TextStyle(color: widget.accentColor, fontSize: 13, fontWeight: FontWeight.w900)),
                         ],
@@ -375,7 +382,7 @@ class _HistoryTabState extends State<HistoryTab> {
                       Container(width: 1, height: 24, color: (isDark ? Colors.white : Colors.black).withOpacity(0.08)),
                       Column(
                         children: [
-                          Text("TEMPO", style: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF8E8E93), fontSize: 9, fontWeight: FontWeight.w800)),
+                          Text("TEMPO (MÊS)", style: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF8E8E93), fontSize: 9, fontWeight: FontWeight.w800)),
                           const SizedBox(height: 2),
                           Text(hoursLabel, style: TextStyle(color: isDark ? Colors.white : const Color(0xFF1C1C1E), fontSize: 13, fontWeight: FontWeight.w900)),
                         ],

@@ -472,33 +472,44 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                         ),
                       ),
                     if (widget.isFailure)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: Colors.redAccent.withOpacity(0.16),
-                          border: Border.all(
-                              color: Colors.redAccent.withOpacity(0.55)),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.whatshot,
-                                color: Colors.redAccent, size: 13),
-                            SizedBox(width: 4),
-                            Text(
-                              "FALHA",
-                              style: TextStyle(
-                                color: Colors.redAccent,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 10,
-                                letterSpacing: 0.8,
+                      Builder(builder: (context) {
+                        final int? failRep =
+                            widget.setIndex < widget.ex.failureReps.length
+                                ? widget.ex.failureReps[widget.setIndex]
+                                : null;
+                        final String failLabel = (failRep != null && failRep > 0)
+                            ? (isTime
+                                ? "FALHA • ${failRep}s"
+                                : "FALHA • $failRep REPS")
+                            : "FALHA";
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.redAccent.withOpacity(0.16),
+                            border: Border.all(
+                                color: Colors.redAccent.withOpacity(0.55)),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.whatshot,
+                                  color: Colors.redAccent, size: 13),
+                              const SizedBox(width: 4),
+                              Text(
+                                failLabel,
+                                style: const TextStyle(
+                                  color: Colors.redAccent,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 10,
+                                  letterSpacing: 0.6,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
+                            ],
+                          ),
+                        );
+                      }),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -1290,88 +1301,126 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
             const SizedBox(width: 10),
             // Values summary
             Expanded(
-              child: Row(
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: (isDark ? Colors.white : Colors.black).withOpacity(0.06),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          if (!isTime || weight > 0) ...[
-                            TextSpan(
-                              text: weight > 0 ? weightStr : "Peso corp.",
-                              style: TextStyle(
-                                color: weight > 0
-                                    ? widget.accentColor
-                                    : (isDark
-                                        ? Colors.white70
-                                        : const Color(0xFF3C3C43)),
-                                fontWeight: FontWeight.w900,
-                                fontSize: 12.5,
-                              ),
-                            ),
-                            TextSpan(
-                              text: " × ",
-                              style: TextStyle(
-                                color: isDark
-                                    ? Colors.white38
-                                    : const Color(0xFF8E8E93),
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
+              child: Builder(builder: (context) {
+                final int? failRep =
+                    widget.setIndex < widget.ex.failureReps.length
+                        ? widget.ex.failureReps[widget.setIndex]
+                        : null;
+                final bool hasFailRep =
+                    widget.isFailure && failRep != null && failRep > 0;
+                return Row(
+                  children: [
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: (isDark ? Colors.white : Colors.black)
+                              .withOpacity(0.06),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text.rich(
                           TextSpan(
-                            text: repsStr,
-                            style: TextStyle(
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF1C1C1E),
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                            ),
+                            children: [
+                              if (!isTime || weight > 0) ...[
+                                TextSpan(
+                                  text: weight > 0 ? weightStr : "Peso corp.",
+                                  style: TextStyle(
+                                    color: weight > 0
+                                        ? widget.accentColor
+                                        : (isDark
+                                            ? Colors.white70
+                                            : const Color(0xFF3C3C43)),
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: " × ",
+                                  style: TextStyle(
+                                    color: isDark
+                                        ? Colors.white38
+                                        : const Color(0xFF8E8E93),
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                              if (hasFailRep) ...[
+                                TextSpan(
+                                  text: isTime ? "${failRep}s" : "$failRep",
+                                  style: const TextStyle(
+                                    color: Colors.redAccent,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: isTime
+                                      ? "/${reps}s"
+                                      : "/$reps reps",
+                                  style: TextStyle(
+                                    color: isDark
+                                        ? Colors.white54
+                                        : const Color(0xFF6E6E73),
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                              ] else
+                                TextSpan(
+                                  text: repsStr,
+                                  style: TextStyle(
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF1C1C1E),
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              if (currentRir != null)
+                                TextSpan(
+                                  text: " • RIR $currentRir",
+                                  style: TextStyle(
+                                    color: isDark
+                                        ? Colors.white54
+                                        : const Color(0xFF6E6E73),
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                            ],
                           ),
-                          if (currentRir != null)
-                            TextSpan(
-                              text: " • RIR $currentRir",
-                              style: TextStyle(
-                                color: isDark
-                                    ? Colors.white54
-                                    : const Color(0xFF6E6E73),
-                                fontWeight: FontWeight.w700,
-                                fontSize: 11,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (widget.isFailure) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.redAccent.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        "Falha",
-                        style: TextStyle(
-                          color: Colors.redAccent,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 10,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),
+                    if (widget.isFailure) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.redAccent.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          hasFailRep
+                              ? (isTime
+                                  ? "Falha ${failRep}s"
+                                  : "Falha ${failRep}ª")
+                              : "Falha",
+                          style: const TextStyle(
+                            color: Colors.redAccent,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
-              ),
+                );
+              }),
             ),
             // Edit button
             IconButton(

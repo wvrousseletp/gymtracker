@@ -5036,9 +5036,11 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08)),
         ),
-        title: const Text("Repetição de Falha",
+        title: Text("Repetição de Falha",
             style: TextStyle(
-                color: Colors.white,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white
+                    : const Color(0xFF1C1C1E),
                 fontSize: 15,
                 fontWeight: FontWeight.bold)),
         content: TextField(
