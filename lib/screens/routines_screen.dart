@@ -129,20 +129,121 @@ class _RoutinesScreenState extends State<RoutinesScreen>
   }
 }
 
+Color _routineCategoryColor(String category, {required bool isDark}) {
+  const darkPalette = [
+    Color(0xFF38BDF8), // sky
+    Color(0xFFA78BFA), // violet
+    Color(0xFF34D399), // emerald
+    Color(0xFFFB923C), // orange
+    Color(0xFFF472B6), // pink
+    Color(0xFFFACC15), // yellow
+    Color(0xFF2DD4BF), // teal
+  ];
+  const lightPalette = [
+    Color(0xFF0284C7),
+    Color(0xFF7C3AED),
+    Color(0xFF059669),
+    Color(0xFFEA580C),
+    Color(0xFFDB2777),
+    Color(0xFFCA8A04),
+    Color(0xFF0D9488),
+  ];
+  final hash = category.toLowerCase().codeUnits.fold<int>(0, (a, b) => a + b);
+  final palette = isDark ? darkPalette : lightPalette;
+  return palette[hash % palette.length];
+}
+
 // ==========================================
 // 1. ROTINAS TAB
 // ==========================================
-class RoutinesTab extends StatelessWidget {
+class RoutinesTab extends StatefulWidget {
   final Color accentColor;
   const RoutinesTab({super.key, required this.accentColor});
 
   @override
+  State<RoutinesTab> createState() => _RoutinesTabState();
+}
+
+class _RoutinesTabState extends State<RoutinesTab> {
+  static const String _uncategorizedKey = '__sem_categoria__';
+
+  /// null = Todos | _uncategorizedKey = Sem categoria | nome da categoria
+  String? _selectedCategory;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  String _normalize(String input) {
+    const withDiacritics = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
+    const withoutDiacritics = 'aaaaaeeeeiiiiooooouuuucn';
+    var res = input.toLowerCase();
+    for (int i = 0; i < withDiacritics.length; i++) {
+      res = res.replaceAll(withDiacritics[i], withoutDiacritics[i]);
+    }
+    return res;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final accentColor = widget.accentColor;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final provider = context.select<WorkoutProvider, WorkoutProvider>((p) => p);
     final routines =
         context.select<WorkoutProvider, List<Routine>>((p) => p.routines);
-    // Rebuild cards when library exercises are renamed/edited too.
+    // Rebuild cards when library exercises or categories change too.
     context.select<WorkoutProvider, List<LibraryExercise>>((p) => p.library);
+    context.select<WorkoutProvider, List<String>>((p) => p.routineCategories);
+
+    final categories = provider.allRoutineCategories;
+    final uncategorizedCount = routines
+        .where((r) => r.category == null || r.category!.trim().isEmpty)
+        .length;
+
+    // Se a categoria selecionada não existir mais, volta para "Todos"
+    final String? effectiveCategory = (_selectedCategory != null &&
+            _selectedCategory != _uncategorizedKey &&
+            !categories.any(
+                (c) => c.toLowerCase() == _selectedCategory!.toLowerCase()))
+        ? null
+        : _selectedCategory;
+
+    final normalizedQuery = _normalize(_searchQuery.trim());
+    final libById = {for (final l in provider.library) l.id: l};
+
+    final filteredRoutines = routines.where((r) {
+      if (effectiveCategory == _uncategorizedKey) {
+        if (r.category != null && r.category!.trim().isNotEmpty) return false;
+      } else if (effectiveCategory != null) {
+        if ((r.category ?? '').trim().toLowerCase() !=
+            effectiveCategory.toLowerCase()) {
+          return false;
+        }
+      }
+      if (normalizedQuery.isNotEmpty) {
+        final matchesName = _normalize(r.name).contains(normalizedQuery);
+        final matchesCat = r.category != null &&
+            _normalize(r.category!).contains(normalizedQuery);
+        final matchesEx = r.exercises.any((re) {
+          final lib = libById[re.exerciseId];
+          if (lib == null) return false;
+          return _normalize(lib.name).contains(normalizedQuery) ||
+              _normalize(lib.muscle).contains(normalizedQuery);
+        });
+        if (!matchesName && !matchesCat && !matchesEx) return false;
+      }
+      return true;
+    }).toList();
+
+    final rowCount = (filteredRoutines.length / 2).ceil();
+    final initialCatForNew = (effectiveCategory != null &&
+            effectiveCategory != _uncategorizedKey)
+        ? effectiveCategory
+        : null;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -153,23 +254,26 @@ class RoutinesTab extends StatelessWidget {
           children: [
             FloatingActionButton(
               heroTag: "importRoutineFAB",
-              onPressed: () => _showImportRoutineDialog(context, provider, accentColor),
-              backgroundColor: Theme.of(context).brightness == Brightness.dark
-                  ? const Color(0xFF2C2C2E)
-                  : Colors.white,
+              onPressed: () =>
+                  _showImportRoutineDialog(context, provider, accentColor),
+              backgroundColor:
+                  isDark ? const Color(0xFF2C2C2E) : Colors.white,
               mini: true,
               child: Icon(
                 Icons.download_rounded,
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? Colors.white
-                    : const Color(0xFF1C1C1E),
+                color: isDark ? Colors.white : const Color(0xFF1C1C1E),
               ),
             ),
             const SizedBox(height: 12),
             FloatingActionButton(
               heroTag: "addRoutineFAB",
               onPressed: () {
-                _openRoutineForm(context, provider, null);
+                _openRoutineForm(
+                  context,
+                  provider,
+                  null,
+                  initialCategory: initialCatForNew,
+                );
               },
               backgroundColor: accentColor,
               mini: true,
@@ -183,32 +287,364 @@ class RoutinesTab extends StatelessWidget {
           ],
         ),
       ),
-      body: routines.isEmpty
-          ? Center(
-              child: Text(
-                "Nenhuma rotina criada.\nToque no botão + para adicionar.",
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Color(0xFF8E8E93)), fontStyle: FontStyle.italic),
+      body: Column(
+        children: [
+          // Busca rápida
+          if (routines.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Container(
+                height: 40,
+                decoration: BoxDecoration(
+                  color: (isDark ? Colors.white : Colors.black)
+                      .withOpacity(0.04),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: (isDark ? Colors.white : Colors.black)
+                        .withOpacity(0.08),
+                  ),
+                ),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (val) => setState(() => _searchQuery = val),
+                  style: TextStyle(
+                    color: isDark ? Colors.white : const Color(0xFF1C1C1E),
+                    fontSize: 13,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: "Buscar modelo, músculo ou categoria...",
+                    hintStyle: TextStyle(
+                      color:
+                          isDark ? Colors.white38 : const Color(0xFF8E8E93),
+                      fontSize: 12.5,
+                    ),
+                    prefixIcon: Icon(
+                      Icons.search,
+                      color:
+                          isDark ? Colors.white54 : const Color(0xFF6E6E73),
+                      size: 18,
+                    ),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: Icon(
+                              Icons.close,
+                              color: isDark
+                                  ? Colors.white54
+                                  : const Color(0xFF6E6E73),
+                              size: 16,
+                            ),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                ),
               ),
-            )
-          : ListView.builder(
-              addAutomaticKeepAlives: false,
-              addRepaintBoundaries: false,
-              padding: const EdgeInsets.only(
-                  left: 16, right: 16, top: 16, bottom: 136),
-              itemCount: routines.length,
-              itemBuilder: (context, index) {
-                final routine = routines[index];
-                return _buildRoutineCard(context, provider, routine);
-              },
             ),
+
+          // Barra horizontal de Categorias
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              children: [
+                _buildCategoryFilterChip(
+                  label: "Todos",
+                  count: routines.length,
+                  isSelected: effectiveCategory == null,
+                  color: accentColor,
+                  isDark: isDark,
+                  onTap: () => setState(() => _selectedCategory = null),
+                ),
+                ...categories.map((cat) {
+                  final count = routines
+                      .where((r) =>
+                          (r.category ?? '').trim().toLowerCase() ==
+                          cat.toLowerCase())
+                      .length;
+                  final catColor =
+                      _routineCategoryColor(cat, isDark: isDark);
+                  final isSelected = effectiveCategory != null &&
+                      effectiveCategory != _uncategorizedKey &&
+                      effectiveCategory.toLowerCase() == cat.toLowerCase();
+                  return _buildCategoryFilterChip(
+                    label: cat,
+                    count: count,
+                    isSelected: isSelected,
+                    color: catColor,
+                    isDark: isDark,
+                    showDot: true,
+                    onTap: () => setState(() => _selectedCategory = cat),
+                  );
+                }),
+                if (categories.isNotEmpty && uncategorizedCount > 0)
+                  _buildCategoryFilterChip(
+                    label: "Sem categoria",
+                    count: uncategorizedCount,
+                    isSelected: effectiveCategory == _uncategorizedKey,
+                    color: isDark ? Colors.white70 : const Color(0xFF6E6E73),
+                    isDark: isDark,
+                    onTap: () =>
+                        setState(() => _selectedCategory = _uncategorizedKey),
+                  ),
+                // Botão + Categoria
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _showCreateCategoryDialog(
+                    context,
+                    provider,
+                    accentColor,
+                    onCreated: (name) {
+                      if (mounted) {
+                        setState(() => _selectedCategory = name);
+                      }
+                    },
+                  ),
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 11),
+                    decoration: BoxDecoration(
+                      color: accentColor.withOpacity(isDark ? 0.12 : 0.10),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: accentColor.withOpacity(0.4),
+                        width: 1,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add_rounded, size: 14, color: accentColor),
+                        const SizedBox(width: 3),
+                        Text(
+                          "Categoria",
+                          style: TextStyle(
+                            color: accentColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                // Botão Gerenciar Categorias
+                if (categories.isNotEmpty)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _showManageCategoriesSheet(
+                        context, provider, accentColor),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        color: (isDark ? Colors.white : Colors.black)
+                            .withOpacity(0.05),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: (isDark ? Colors.white : Colors.black)
+                              .withOpacity(0.10),
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.tune_rounded,
+                        size: 15,
+                        color:
+                            isDark ? Colors.white70 : const Color(0xFF48484A),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+          // Grade de 2 colunas
+          Expanded(
+            child: routines.isEmpty
+                ? Center(
+                    child: Text(
+                      "Nenhuma rotina criada.\nToque no botão + para adicionar.",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: isDark
+                            ? Colors.white38
+                            : const Color(0xFF8E8E93),
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  )
+                : filteredRoutines.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.folder_open_rounded,
+                                size: 34,
+                                color: isDark
+                                    ? Colors.white24
+                                    : const Color(0xFFC7C7CC),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                "Nenhum modelo encontrado neste filtro.",
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: isDark
+                                      ? Colors.white54
+                                      : const Color(0xFF6E6E73),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              TextButton(
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() {
+                                    _searchQuery = '';
+                                    _selectedCategory = null;
+                                  });
+                                },
+                                child: Text(
+                                  "Mostrar todos os modelos",
+                                  style: TextStyle(
+                                    color: accentColor,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        addAutomaticKeepAlives: false,
+                        addRepaintBoundaries: false,
+                        padding: const EdgeInsets.only(
+                            left: 14, right: 14, top: 8, bottom: 136),
+                        itemCount: rowCount,
+                        itemBuilder: (context, rowIdx) {
+                          final leftIdx = rowIdx * 2;
+                          final rightIdx = leftIdx + 1;
+                          final leftRoutine = filteredRoutines[leftIdx];
+                          final rightRoutine =
+                              rightIdx < filteredRoutines.length
+                                  ? filteredRoutines[rightIdx]
+                                  : null;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: _buildRoutineCard(
+                                      context,
+                                      provider,
+                                      leftRoutine,
+                                      libById,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: rightRoutine != null
+                                        ? _buildRoutineCard(
+                                            context,
+                                            provider,
+                                            rightRoutine,
+                                            libById,
+                                          )
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryFilterChip({
+    required String label,
+    required int count,
+    required bool isSelected,
+    required Color color,
+    required bool isDark,
+    bool showDot = false,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Container(
+        margin: const EdgeInsets.only(right: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 11),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? color.withOpacity(isDark ? 0.22 : 0.14)
+              : (isDark ? Colors.white : Colors.black).withOpacity(0.04),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isSelected
+                ? color
+                : (isDark ? Colors.white : Colors.black).withOpacity(0.08),
+            width: isSelected ? 1.3 : 1.0,
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showDot) ...[
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              "$label ($count)",
+              style: TextStyle(
+                color: isSelected
+                    ? color
+                    : (isDark ? Colors.white70 : const Color(0xFF3C3C43)),
+                fontSize: 11,
+                fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildRoutineCard(
-      BuildContext context, WorkoutProvider provider, Routine routine) {
-    final state = provider;
+    BuildContext context,
+    WorkoutProvider provider,
+    Routine routine,
+    Map<String, LibraryExercise> libById,
+  ) {
+    final accentColor = widget.accentColor;
 
     // Calcular estimativa de tempo total do treino
     int totalSets = 0;
@@ -223,15 +659,14 @@ class RoutinesTab extends StatelessWidget {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : const Color(0xFF1C1C1E);
+    final mutedColor = isDark ? Colors.white54 : const Color(0xFF6E6E73);
     final resolvedExercises = routine.exercises.map((ex) {
-      return state.library.firstWhere(
-        (l) => l.id == ex.exerciseId,
-        orElse: () => LibraryExercise(
-            id: '',
-            name: 'Deletado',
-            muscle: 'Desconhecido',
-            measurementType: MeasurementType.reps),
-      );
+      return libById[ex.exerciseId] ??
+          LibraryExercise(
+              id: '',
+              name: 'Deletado',
+              muscle: 'Desconhecido',
+              measurementType: MeasurementType.reps);
     }).toList();
     final uniqueMuscles = resolvedExercises
         .map((e) => e.muscle)
@@ -239,10 +674,18 @@ class RoutinesTab extends StatelessWidget {
         .toSet()
         .toList();
 
+    final hasCategory =
+        routine.category != null && routine.category!.trim().isNotEmpty;
+    final categoryColor = hasCategory
+        ? _routineCategoryColor(routine.category!, isDark: isDark)
+        : accentColor;
+    final btnTextColor =
+        accentColor.computeLuminance() > 0.5 ? Colors.black : Colors.white;
+
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: () => _openRoutineForm(context, provider, routine),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 16),
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF18181C) : Colors.white,
           gradient: isDark
@@ -250,246 +693,671 @@ class RoutinesTab extends StatelessWidget {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    accentColor.withOpacity(0.14),
+                    categoryColor.withOpacity(0.13),
                     const Color(0xFF141417),
                   ],
                 )
               : null,
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: isDark
-                ? accentColor.withOpacity(0.22)
-                : Colors.black.withOpacity(0.06),
-            width: isDark ? 1.3 : 1.0,
+                ? categoryColor.withOpacity(0.24)
+                : Colors.black.withOpacity(0.07),
+            width: isDark ? 1.2 : 1.0,
           ),
           boxShadow: isDark
               ? [
                   BoxShadow(
-                    color: accentColor.withOpacity(0.05),
-                    blurRadius: 16,
-                    spreadRadius: 1,
+                    color: categoryColor.withOpacity(0.04),
+                    blurRadius: 10,
                   ),
                 ]
               : [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 14,
-                    offset: const Offset(0, 5),
+                    color: Colors.black.withOpacity(0.045),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
                   ),
                 ],
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(22),
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // CABEÇALHO DA ROTINA E AÇÕES RÁPIDAS
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            routine.name.toUpperCase(),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Topo: Selo da Categoria + Ação Duplicar
+              Row(
+                children: [
+                  Expanded(
+                    child: hasCategory
+                        ? Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 2.5),
+                              decoration: BoxDecoration(
+                                color: categoryColor
+                                    .withOpacity(isDark ? 0.18 : 0.12),
+                                borderRadius: BorderRadius.circular(7),
+                                border: Border.all(
+                                  color: categoryColor.withOpacity(0.35),
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: Text(
+                                routine.category!.toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: categoryColor,
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            ),
+                          )
+                        : Text(
+                            "MODELO",
                             style: TextStyle(
-                              color: textColor,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.4,
+                              color: mutedColor.withOpacity(0.7),
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            "${routine.exercises.length} exerc. • $totalSets séries • ~$estimatedMins min • ${routine.defaultRest}s desc.",
-                            style: TextStyle(
-                              color: textColor.withOpacity(0.6),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
+                  ),
+                  const SizedBox(width: 4),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      final clonedExercises = routine.exercises
+                          .map((e) => RoutineExercise(
+                                id: "e-${const Uuid().v4()}",
+                                exerciseId: e.exerciseId,
+                                sets: e.sets,
+                                reps: e.reps,
+                                rest: e.rest,
+                                weight: e.weight,
+                                weightsPerSet: e.weightsPerSet != null
+                                    ? List.from(e.weightsPerSet!)
+                                    : null,
+                                repsPerSet: e.repsPerSet != null
+                                    ? List.from(e.repsPerSet!)
+                                    : null,
+                                setTypes: e.setTypes != null
+                                    ? List.from(e.setTypes!)
+                                    : null,
+                                rirPerSet: e.rirPerSet != null
+                                    ? List.from(e.rirPerSet!)
+                                    : null,
+                                isCardio: e.isCardio,
+                                allowCardioSets: e.allowCardioSets,
+                                supersetId: e.supersetId,
+                                supersetNoRest: e.supersetNoRest,
+                                isUnilateral: e.isUnilateral,
+                              ))
+                          .toList();
+
+                      provider.addRoutine(
+                        "${routine.name} (Cópia)",
+                        routine.defaultRest,
+                        clonedExercises,
+                        executionType: routine.executionType,
+                        circuitCycles: routine.circuitCycles,
+                        category: routine.category,
+                      );
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            "Rotina '${routine.name} (Cópia)' criada!",
+                            style: TextStyle(color: textColor),
                           ),
-                        ],
+                          backgroundColor: isDark
+                              ? const Color(0xFF1C1C1E)
+                              : Colors.white,
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.copy_rounded,
+                        color: mutedColor,
+                        size: 16,
                       ),
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: Icon(Icons.copy_rounded,
-                              color: isDark
-                                  ? Colors.white54
-                                  : const Color(0xFF6E6E73),
-                              size: 20),
-                          tooltip: "Duplicar Rotina",
-                          padding: const EdgeInsets.all(4),
-                          constraints: const BoxConstraints(),
-                          onPressed: () {
-                            HapticFeedback.selectionClick();
-                            final clonedExercises = routine.exercises
-                                .map((e) => RoutineExercise(
-                                      id: "e-${const Uuid().v4()}",
-                                      exerciseId: e.exerciseId,
-                                      sets: e.sets,
-                                      reps: e.reps,
-                                      rest: e.rest,
-                                      weight: e.weight,
-                                      weightsPerSet: e.weightsPerSet != null
-                                          ? List.from(e.weightsPerSet!)
-                                          : null,
-                                      repsPerSet: e.repsPerSet != null
-                                          ? List.from(e.repsPerSet!)
-                                          : null,
-                                      setTypes: e.setTypes != null
-                                          ? List.from(e.setTypes!)
-                                          : null,
-                                      rirPerSet: e.rirPerSet != null
-                                          ? List.from(e.rirPerSet!)
-                                          : null,
-                                      isCardio: e.isCardio,
-                                      allowCardioSets: e.allowCardioSets,
-                                      supersetId: e.supersetId,
-                                supersetNoRest: e.supersetNoRest,
-                                      isUnilateral: e.isUnilateral,
-                                    ))
-                                .toList();
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
 
-                            provider.addRoutine(
-                              "${routine.name} (Cópia)",
-                              routine.defaultRest,
-                              clonedExercises,
-                              executionType: routine.executionType,
-                              circuitCycles: routine.circuitCycles,
-                            );
-
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  "Rotina '${routine.name} (Cópia)' criada com sucesso!",
-                                  style: TextStyle(color: textColor),
-                                ),
-                                backgroundColor: isDark
-                                    ? const Color(0xFF1C1C1E)
-                                    : Colors.white,
-                                duration: const Duration(seconds: 2),
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(width: 6),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          color: textColor.withOpacity(0.3),
-                          size: 26,
-                        ),
-                      ],
-                    ),
-                  ],
+              // Nome da Rotina
+              Text(
+                routine.name.toUpperCase(),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: textColor,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  height: 1.15,
+                  letterSpacing: -0.3,
                 ),
+              ),
+              const SizedBox(height: 5),
 
-                if (uniqueMuscles.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: uniqueMuscles.take(4).map((muscle) {
+              // Todas as métricas mantidas de forma limpa para 2 colunas
+              Text(
+                "${routine.exercises.length} exerc. • $totalSets sér.",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: textColor.withOpacity(0.68),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                "~$estimatedMins min • ${routine.defaultRest}s desc.",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: mutedColor,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+
+              // Tags de músculos
+              if (uniqueMuscles.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    ...uniqueMuscles.take(2).map((muscle) {
                       return Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
+                            horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: accentColor.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           muscle.toUpperCase(),
                           style: TextStyle(
                             color: accentColor,
-                            fontSize: 10,
+                            fontSize: 8.5,
                             fontWeight: FontWeight.w800,
-                            letterSpacing: 0.4,
+                            letterSpacing: 0.3,
                           ),
                         ),
                       );
-                    }).toList(),
-                  ),
-                ],
-
-                const SizedBox(height: 10),
-                Text(
-                  resolvedExercises.isEmpty
-                      ? "Nenhum exercício adicionado."
-                      : resolvedExercises.map((e) => e.name).join(" • "),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: textColor.withOpacity(0.55),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    fontStyle: resolvedExercises.isEmpty
-                        ? FontStyle.italic
-                        : FontStyle.normal,
-                  ),
-                ),
-
-                const SizedBox(height: 14),
-
-                // BOTÃO INICIAR TREINO GIGANTE
-                SizedBox(
-                  width: double.infinity,
-                  height: 56,
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      WorkoutStarter.startWithCountdown(
-                        context,
-                        provider,
-                        routine,
-                        WorkoutRecovery(
-                            sleepOk: SleepQuality.okay,
-                            pain: [],
-                            warmUpDone: false),
-                        false,
-                      );
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text("Treino '${routine.name}' iniciado!"),
-                          backgroundColor: accentColor,
+                    }),
+                    if (uniqueMuscles.length > 2)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: (isDark ? Colors.white : Colors.black)
+                              .withOpacity(0.06),
+                          borderRadius: BorderRadius.circular(6),
                         ),
-                      );
-                    },
-                    icon: const Icon(Icons.play_arrow_rounded,
-                        color: Colors.black, size: 28),
-                    label: const Text(
-                      "INICIAR TREINO",
-                      style: TextStyle(
-                        color: Colors.black,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 16,
-                        letterSpacing: 1.0,
+                        child: Text(
+                          "+${uniqueMuscles.length - 2}",
+                          style: TextStyle(
+                            color: mutedColor,
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: accentColor,
-                      foregroundColor: Colors.black,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      elevation: 8,
-                      shadowColor: accentColor.withOpacity(0.5),
-                    ),
-                  ),
+                  ],
                 ),
               ],
-            ),
+
+              const SizedBox(height: 7),
+              // Prévia dos exercícios
+              Text(
+                resolvedExercises.isEmpty
+                    ? "Nenhum exercício."
+                    : resolvedExercises.map((e) => e.name).join(" • "),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: textColor.withOpacity(0.5),
+                  fontSize: 10.5,
+                  height: 1.25,
+                  fontWeight: FontWeight.w500,
+                  fontStyle: resolvedExercises.isEmpty
+                      ? FontStyle.italic
+                      : FontStyle.normal,
+                ),
+              ),
+
+              const Spacer(),
+              const SizedBox(height: 10),
+
+              // Botão Iniciar compacto e reformulado
+              SizedBox(
+                width: double.infinity,
+                height: 36,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    HapticFeedback.mediumImpact();
+                    WorkoutStarter.startWithCountdown(
+                      context,
+                      provider,
+                      routine,
+                      WorkoutRecovery(
+                          sleepOk: SleepQuality.okay,
+                          pain: [],
+                          warmUpDone: false),
+                      false,
+                    );
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text("Treino '${routine.name}' iniciado!"),
+                        backgroundColor: accentColor,
+                      ),
+                    );
+                  },
+                  icon: Icon(Icons.play_arrow_rounded,
+                      color: btnTextColor, size: 18),
+                  label: Text(
+                    "Iniciar",
+                    style: TextStyle(
+                      color: btnTextColor,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12.5,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: accentColor,
+                    foregroundColor: btnTextColor,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    elevation: 0,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
+  void _showCreateCategoryDialog(
+    BuildContext context,
+    WorkoutProvider provider,
+    Color accentColor, {
+    void Function(String name)? onCreated,
+  }) {
+    final ctrl = TextEditingController();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showDialog(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: (isDark ? Colors.white : Colors.black).withOpacity(0.08),
+          ),
+        ),
+        title: Text(
+          "Nova Categoria",
+          style: TextStyle(
+            color: isDark ? Colors.white : const Color(0xFF1C1C1E),
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          style: TextStyle(
+            color: isDark ? Colors.white : const Color(0xFF1C1C1E),
+          ),
+          decoration: InputDecoration(
+            hintText: "Ex: Hipertrofia, Casa, Viagem...",
+            hintStyle: TextStyle(
+              color: isDark ? Colors.white30 : const Color(0xFFAEAEB2),
+            ),
+            filled: true,
+            fillColor: (isDark ? Colors.white : Colors.black).withOpacity(0.05),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+          ),
+          onSubmitted: (_) {
+            final created = provider.addRoutineCategory(ctrl.text);
+            if (created != null) {
+              Navigator.pop(dCtx);
+              onCreated?.call(created);
+            }
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx),
+            child: Text(
+              "Cancelar",
+              style: TextStyle(
+                color: isDark ? Colors.white54 : const Color(0xFF6E6E73),
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final created = provider.addRoutineCategory(ctrl.text);
+              if (created != null) {
+                Navigator.pop(dCtx);
+                onCreated?.call(created);
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: accentColor,
+              foregroundColor: accentColor.computeLuminance() > 0.5
+                  ? Colors.black
+                  : Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+              elevation: 0,
+            ),
+            child: const Text("Criar",
+                style: TextStyle(fontWeight: FontWeight.w900)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showManageCategoriesSheet(
+    BuildContext context,
+    WorkoutProvider provider,
+    Color accentColor,
+  ) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+            final textPrimary =
+                isDark ? Colors.white : const Color(0xFF1C1C1E);
+            final muted = isDark ? Colors.white54 : const Color(0xFF6E6E73);
+            final cats = provider.allRoutineCategories;
+
+            return Container(
+              margin: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color:
+                      (isDark ? Colors.white : Colors.black).withOpacity(0.08),
+                ),
+              ),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.folder_special_rounded,
+                              color: accentColor, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              "Gerenciar Categorias",
+                              style: TextStyle(
+                                color: textPrimary,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.pop(sheetCtx),
+                            icon: Icon(Icons.close_rounded,
+                                color: muted, size: 20),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        "Crie, renomeie ou remova categorias. Excluir uma categoria não apaga seus modelos.",
+                        style: TextStyle(color: muted, fontSize: 12),
+                      ),
+                      const SizedBox(height: 12),
+                      if (cats.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          child: Text(
+                            "Nenhuma categoria criada ainda.",
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                color: muted, fontStyle: FontStyle.italic),
+                          ),
+                        )
+                      else
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight:
+                                MediaQuery.of(ctx).size.height * 0.42,
+                          ),
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: cats.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (_, i) {
+                              final cat = cats[i];
+                              final catColor = _routineCategoryColor(cat,
+                                  isDark: isDark);
+                              final count = provider.routines
+                                  .where((r) =>
+                                      (r.category ?? '')
+                                          .trim()
+                                          .toLowerCase() ==
+                                      cat.toLowerCase())
+                                  .length;
+                              return Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: (isDark ? Colors.white : Colors.black)
+                                      .withOpacity(0.04),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color:
+                                        (isDark ? Colors.white : Colors.black)
+                                            .withOpacity(0.07),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 10,
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        color: catColor,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            cat,
+                                            style: TextStyle(
+                                              color: textPrimary,
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                          Text(
+                                            "$count ${count == 1 ? 'modelo' : 'modelos'}",
+                                            style: TextStyle(
+                                                color: muted, fontSize: 11),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: "Renomear",
+                                      icon: Icon(Icons.edit_outlined,
+                                          color: muted, size: 18),
+                                      onPressed: () {
+                                        final renameCtrl =
+                                            TextEditingController(text: cat);
+                                        showDialog(
+                                          context: ctx,
+                                          builder: (rCtx) => AlertDialog(
+                                            backgroundColor: isDark
+                                                ? const Color(0xFF1C1C1E)
+                                                : Colors.white,
+                                            title: Text(
+                                              "Renomear categoria",
+                                              style: TextStyle(
+                                                color: textPrimary,
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                            content: TextField(
+                                              controller: renameCtrl,
+                                              autofocus: true,
+                                              textCapitalization:
+                                                  TextCapitalization.words,
+                                              style: TextStyle(
+                                                  color: textPrimary),
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () =>
+                                                    Navigator.pop(rCtx),
+                                                child: Text("Cancelar",
+                                                    style: TextStyle(
+                                                        color: muted)),
+                                              ),
+                                              TextButton(
+                                                onPressed: () {
+                                                  final newName =
+                                                      renameCtrl.text.trim();
+                                                  if (provider
+                                                      .renameRoutineCategory(
+                                                          cat, newName)) {
+                                                    if (_selectedCategory
+                                                            ?.toLowerCase() ==
+                                                        cat.toLowerCase()) {
+                                                      setState(() =>
+                                                          _selectedCategory =
+                                                              newName);
+                                                    }
+                                                    setSheetState(() {});
+                                                    Navigator.pop(rCtx);
+                                                  }
+                                                },
+                                                child: Text(
+                                                  "Salvar",
+                                                  style: TextStyle(
+                                                    color: accentColor,
+                                                    fontWeight:
+                                                        FontWeight.w800,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                    IconButton(
+                                      tooltip: "Excluir",
+                                      icon: const Icon(Icons.delete_outline,
+                                          color: Colors.redAccent, size: 18),
+                                      onPressed: () {
+                                        provider.deleteRoutineCategory(cat);
+                                        if (_selectedCategory?.toLowerCase() ==
+                                            cat.toLowerCase()) {
+                                          setState(
+                                              () => _selectedCategory = null);
+                                        }
+                                        setSheetState(() {});
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      const SizedBox(height: 12),
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          _showCreateCategoryDialog(
+                            ctx,
+                            provider,
+                            accentColor,
+                            onCreated: (_) => setSheetState(() {}),
+                          );
+                        },
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text(
+                          "Nova Categoria",
+                          style: TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: accentColor,
+                          foregroundColor: accentColor.computeLuminance() > 0.5
+                              ? Colors.black
+                              : Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          elevation: 0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   void _openRoutineForm(
-      BuildContext context, WorkoutProvider provider, Routine? existing) {
+    BuildContext context,
+    WorkoutProvider provider,
+    Routine? existing, {
+    String? initialCategory,
+  }) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -505,14 +1373,19 @@ class RoutinesTab extends StatelessWidget {
           resizeToAvoidBottomInset: false,
           body: Align(
             alignment: Alignment.bottomCenter,
-            child: RoutineFormSheet(provider: provider, existing: existing),
+            child: RoutineFormSheet(
+              provider: provider,
+              existing: existing,
+              initialCategory: initialCategory,
+            ),
           ),
         ),
       ),
     );
   }
 
-  void _showImportRoutineDialog(BuildContext context, WorkoutProvider provider, Color accentColor) {
+  void _showImportRoutineDialog(
+      BuildContext context, WorkoutProvider provider, Color accentColor) {
     final controller = TextEditingController();
     showDialog(
       context: context,
@@ -520,7 +1393,10 @@ class RoutinesTab extends StatelessWidget {
         backgroundColor: Colors.transparent,
         child: GlassCard(
           useBlur: true,
-          borderColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08),
+          borderColor: (Theme.of(context).brightness == Brightness.dark
+                  ? Colors.white
+                  : Colors.black)
+              .withOpacity(0.08),
           borderRadius: 20,
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -530,19 +1406,30 @@ class RoutinesTab extends StatelessWidget {
               Text(
                 "Importar Rotina",
                 style: TextStyle(
-                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Color(0xFF1C1C1E)),
+                    color: (Theme.of(context).brightness == Brightness.dark
+                        ? Colors.white
+                        : Color(0xFF1C1C1E)),
                     fontWeight: FontWeight.w800,
                     fontSize: 18),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: controller,
-                style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Color(0xFF1C1C1E))),
+                style: TextStyle(
+                    color: (Theme.of(context).brightness == Brightness.dark
+                        ? Colors.white
+                        : Color(0xFF1C1C1E))),
                 decoration: InputDecoration(
                   hintText: "Cole o código da rotina aqui",
-                  hintStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : const Color(0xFFAEAEB2))),
+                  hintStyle: TextStyle(
+                      color: (Theme.of(context).brightness == Brightness.dark
+                          ? Colors.white30
+                          : const Color(0xFFAEAEB2))),
                   filled: true,
-                  fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.05),
+                  fillColor: (Theme.of(context).brightness == Brightness.dark
+                          ? Colors.white
+                          : Colors.black)
+                      .withOpacity(0.05),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide.none,
@@ -557,7 +1444,10 @@ class RoutinesTab extends StatelessWidget {
                     onPressed: () => Navigator.pop(dialogCtx),
                     child: Text("Cancelar",
                         style: TextStyle(
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Color(0xFF6E6E73)),
+                            color: (Theme.of(context).brightness ==
+                                    Brightness.dark
+                                ? Colors.white54
+                                : Color(0xFF6E6E73)),
                             fontWeight: FontWeight.bold)),
                   ),
                   const SizedBox(width: 8),
@@ -565,8 +1455,9 @@ class RoutinesTab extends StatelessWidget {
                     onPressed: () async {
                       final code = controller.text.trim();
                       if (code.isEmpty) return;
-                      
-                      final sharedData = RoutineSharingUtils.decodeRoutine(code);
+
+                      final sharedData =
+                          RoutineSharingUtils.decodeRoutine(code);
                       if (sharedData != null) {
                         final routine = sharedData.routine;
                         final updatedExercises = <RoutineExercise>[];
@@ -577,10 +1468,13 @@ class RoutinesTab extends StatelessWidget {
                               .firstOrNull;
                           String targetId = re.exerciseId;
 
-                          final existingInLib = provider.library.where((l) =>
-                              l.id == re.exerciseId ||
-                              (def != null && l.name.trim().toLowerCase() == def.name.trim().toLowerCase())
-                          ).firstOrNull;
+                          final existingInLib = provider.library
+                              .where((l) =>
+                                  l.id == re.exerciseId ||
+                                  (def != null &&
+                                      l.name.trim().toLowerCase() ==
+                                          def.name.trim().toLowerCase()))
+                              .firstOrNull;
 
                           if (existingInLib != null) {
                             targetId = existingInLib.id;
@@ -604,8 +1498,13 @@ class RoutinesTab extends StatelessWidget {
                             weight: re.weight,
                             weightsPerSet: re.weightsPerSet,
                             repsPerSet: re.repsPerSet,
+                            setTypes: re.setTypes,
+                            rirPerSet: re.rirPerSet,
                             isCardio: re.isCardio,
                             allowCardioSets: re.allowCardioSets,
+                            supersetId: re.supersetId,
+                            supersetNoRest: re.supersetNoRest,
+                            isUnilateral: re.isUnilateral,
                           ));
                         }
 
@@ -615,12 +1514,14 @@ class RoutinesTab extends StatelessWidget {
                           updatedExercises,
                           executionType: routine.executionType,
                           circuitCycles: routine.circuitCycles,
+                          category: routine.category,
                         );
                         Navigator.pop(dialogCtx);
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text("Rotina '${routine.name}' importada com sucesso!"),
+                              content: Text(
+                                  "Rotina '${routine.name}' importada com sucesso!"),
                               backgroundColor: accentColor,
                             ),
                           );
@@ -657,8 +1558,14 @@ class RoutinesTab extends StatelessWidget {
 class RoutineFormSheet extends StatefulWidget {
   final WorkoutProvider provider;
   final Routine? existing;
+  final String? initialCategory;
 
-  const RoutineFormSheet({super.key, required this.provider, this.existing});
+  const RoutineFormSheet({
+    super.key,
+    required this.provider,
+    this.existing,
+    this.initialCategory,
+  });
 
   @override
   State<RoutineFormSheet> createState() => _RoutineFormSheetState();
@@ -681,6 +1588,7 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
   final Set<String> _expandedExerciseIds = {};
   RoutineExecutionType _executionType = RoutineExecutionType.standard;
   int _circuitCycles = 3;
+  String? _selectedCategory;
 
   @override
   void initState() {
@@ -716,6 +1624,9 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
       }).toList();
       _executionType = widget.existing!.executionType;
       _circuitCycles = widget.existing!.circuitCycles;
+      _selectedCategory = widget.existing!.category;
+    } else {
+      _selectedCategory = widget.initialCategory;
     }
   }
 
@@ -1000,7 +1911,242 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
+                        // Seletor de Categoria
+                        Builder(builder: (context) {
+                          final categories =
+                              widget.provider.allRoutineCategories;
+                          final muted = isDark
+                              ? Colors.white60
+                              : const Color(0xFF6E6E73);
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                "Categoria",
+                                style: TextStyle(
+                                  color: isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF3C3C43),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.1,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      setState(() => _selectedCategory = null);
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: _selectedCategory == null
+                                            ? accentColor.withOpacity(0.18)
+                                            : (isDark
+                                                    ? Colors.white
+                                                    : Colors.black)
+                                                .withOpacity(0.05),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: _selectedCategory == null
+                                              ? accentColor
+                                              : (isDark
+                                                      ? Colors.white
+                                                      : Colors.black)
+                                                  .withOpacity(0.08),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        "Sem categoria",
+                                        style: TextStyle(
+                                          color: _selectedCategory == null
+                                              ? accentColor
+                                              : muted,
+                                          fontSize: 11,
+                                          fontWeight: _selectedCategory == null
+                                              ? FontWeight.w800
+                                              : FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  ...categories.map((cat) {
+                                    final selected =
+                                        _selectedCategory?.toLowerCase() ==
+                                            cat.toLowerCase();
+                                    final catColor = _routineCategoryColor(cat,
+                                        isDark: isDark);
+                                    return GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        setState(() => _selectedCategory = cat);
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 6),
+                                        decoration: BoxDecoration(
+                                          color: selected
+                                              ? catColor.withOpacity(
+                                                  isDark ? 0.22 : 0.14)
+                                              : (isDark
+                                                      ? Colors.white
+                                                      : Colors.black)
+                                                  .withOpacity(0.05),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: selected
+                                                ? catColor
+                                                : (isDark
+                                                        ? Colors.white
+                                                        : Colors.black)
+                                                    .withOpacity(0.08),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              width: 6,
+                                              height: 6,
+                                              decoration: BoxDecoration(
+                                                color: catColor,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Text(
+                                              cat,
+                                              style: TextStyle(
+                                                color: selected
+                                                    ? catColor
+                                                    : muted,
+                                                fontSize: 11,
+                                                fontWeight: selected
+                                                    ? FontWeight.w800
+                                                    : FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                                  GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () {
+                                      final ctrl = TextEditingController();
+                                      showDialog(
+                                        context: context,
+                                        builder: (dCtx) => AlertDialog(
+                                          backgroundColor: isDark
+                                              ? const Color(0xFF1C1C1E)
+                                              : Colors.white,
+                                          title: Text(
+                                            "Nova Categoria",
+                                            style: TextStyle(
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF1C1C1E),
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                          content: TextField(
+                                            controller: ctrl,
+                                            autofocus: true,
+                                            textCapitalization:
+                                                TextCapitalization.words,
+                                            style: TextStyle(
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF1C1C1E),
+                                            ),
+                                            decoration: InputDecoration(
+                                              hintText:
+                                                  "Ex: Hipertrofia, Casa...",
+                                              hintStyle: TextStyle(
+                                                color: isDark
+                                                    ? Colors.white30
+                                                    : const Color(0xFFAEAEB2),
+                                              ),
+                                            ),
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(dCtx),
+                                              child: Text("Cancelar",
+                                                  style:
+                                                      TextStyle(color: muted)),
+                                            ),
+                                            TextButton(
+                                              onPressed: () {
+                                                final created = widget.provider
+                                                    .addRoutineCategory(
+                                                        ctrl.text);
+                                                if (created != null) {
+                                                  setState(() =>
+                                                      _selectedCategory =
+                                                          created);
+                                                  Navigator.pop(dCtx);
+                                                }
+                                              },
+                                              child: Text(
+                                                "Criar",
+                                                style: TextStyle(
+                                                  color: accentColor,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: accentColor.withOpacity(0.10),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                            color:
+                                                accentColor.withOpacity(0.35)),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.add_rounded,
+                                              size: 13, color: accentColor),
+                                          const SizedBox(width: 3),
+                                          Text(
+                                            "Nova",
+                                            style: TextStyle(
+                                              color: accentColor,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          );
+                        }),
+                        const SizedBox(height: 14),
                         // Type Selection
                         Row(
                           children: [
@@ -2146,7 +3292,14 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                         final rest = int.parse(_restController.text.trim());
 
                         if (widget.existing == null) {
-                          widget.provider.addRoutine(name, rest, _exercises, executionType: _executionType, circuitCycles: _circuitCycles);
+                          widget.provider.addRoutine(
+                            name,
+                            rest,
+                            _exercises,
+                            executionType: _executionType,
+                            circuitCycles: _circuitCycles,
+                            category: _selectedCategory,
+                          );
                         } else {
                           final updated = widget.existing!.copyWith(
                             name: name,
@@ -2154,6 +3307,8 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                             exercises: _exercises,
                             executionType: _executionType,
                             circuitCycles: _circuitCycles,
+                            category: _selectedCategory,
+                            clearCategory: _selectedCategory == null,
                           );
                           widget.provider.updateRoutine(updated);
                         }

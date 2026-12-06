@@ -51,6 +51,7 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     'planner',
     'continuousBlocks',
     'weekTemplates',
+    'routineCategories',
   ];
   final Map<String, String> _fieldUpdatedAt = {};
   Map<String, String>? _lastMergeableSnapshot;
@@ -67,6 +68,8 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
       case 'weekTemplates':
         return json.encode(
             wp.weekTemplates.map((k, v) => MapEntry(k, v.toJson())));
+      case 'routineCategories':
+        return json.encode(wp.routineCategories);
     }
     return '';
   }
@@ -120,6 +123,7 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     return PlannerState(
       library: _workoutProvider!.library,
       routines: _workoutProvider!.routines,
+      routineCategories: _workoutProvider!.routineCategories,
       planner: _workoutProvider!.planner,
       continuousBlocks: _workoutProvider!.continuousBlocks,
       weekTemplates: _workoutProvider!.weekTemplates,
@@ -408,6 +412,8 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
   void _applyStateToSubproviders(PlannerState state) {
     _workoutProvider!.library = state.library;
     _workoutProvider!.routines = state.routines;
+    _workoutProvider!.routineCategories =
+        List<String>.from(state.routineCategories);
     _workoutProvider!.planner = state.planner;
     _workoutProvider!.continuousBlocks = state.continuousBlocks;
     _workoutProvider!.weekTemplates = state.weekTemplates;

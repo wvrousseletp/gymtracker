@@ -27,6 +27,7 @@ class WorkoutProvider extends ChangeNotifier {
 
   List<LibraryExercise> library = [];
   List<Routine> routines = [];
+  List<String> routineCategories = [];
   Map<String, List<String>> planner = {};
   Map<String, WeekTemplate> weekTemplates = {};
   List<WorkoutBlock> continuousBlocks = [];
@@ -2950,10 +2951,122 @@ class WorkoutProvider extends ChangeNotifier {
     unawaited(_firebaseSync.deleteLibraryExercise(currentUserId, id));
   }
 
+  // --- ROUTINE CATEGORIES ---
+  /// Lista unificada de categorias salvas + eventuais categorias vindas de rotinas importadas/sincronizadas.
+  List<String> get allRoutineCategories {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final c in routineCategories) {
+      final clean = c.trim();
+      if (clean.isNotEmpty && seen.add(clean.toLowerCase())) {
+        result.add(clean);
+      }
+    }
+    for (final r in routines) {
+      final clean = r.category?.trim();
+      if (clean != null && clean.isNotEmpty && seen.add(clean.toLowerCase())) {
+        result.add(clean);
+      }
+    }
+    return result;
+  }
+
+  /// Adiciona uma nova categoria de rotina (retorna o nome normalizado ou null se inválido).
+  String? addRoutineCategory(String rawName) {
+    final clean = rawName.trim();
+    if (clean.isEmpty) return null;
+    final existing = routineCategories
+        .where((c) => c.toLowerCase() == clean.toLowerCase())
+        .firstOrNull;
+    if (existing != null) return existing;
+    routineCategories = List<String>.from(routineCategories)..add(clean);
+    _save();
+    return clean;
+  }
+
+  /// Renomeia uma categoria existente e atualiza todas as rotinas que pertencem a ela.
+  bool renameRoutineCategory(String oldName, String rawNewName) {
+    final newName = rawNewName.trim();
+    if (newName.isEmpty) return false;
+    final oldLower = oldName.trim().toLowerCase();
+    final newLower = newName.toLowerCase();
+    // Impede duplicar outra categoria diferente
+    final collision = routineCategories.any(
+        (c) => c.toLowerCase() == newLower && c.toLowerCase() != oldLower);
+    if (collision) return false;
+
+    final updatedCats = List<String>.from(routineCategories);
+    final idx = updatedCats.indexWhere((c) => c.toLowerCase() == oldLower);
+    if (idx != -1) {
+      updatedCats[idx] = newName;
+    } else {
+      updatedCats.add(newName);
+    }
+    routineCategories = updatedCats;
+
+    final updatedRoutines = <Routine>[];
+    final changedRoutines = <Routine>[];
+    for (final r in routines) {
+      if (r.category != null && r.category!.toLowerCase() == oldLower) {
+        final updated = r.copyWith(category: newName);
+        updatedRoutines.add(updated);
+        changedRoutines.add(updated);
+      } else {
+        updatedRoutines.add(r);
+      }
+    }
+    routines = updatedRoutines;
+    _save();
+    for (final r in changedRoutines) {
+      unawaited(_firebaseSync.syncRoutine(currentUserId, r));
+    }
+    return true;
+  }
+
+  /// Exclui uma categoria sem excluir as rotinas dela (elas passam a ficar sem categoria).
+  void deleteRoutineCategory(String name) {
+    final lower = name.trim().toLowerCase();
+    routineCategories = routineCategories
+        .where((c) => c.toLowerCase() != lower)
+        .toList();
+
+    final updatedRoutines = <Routine>[];
+    final changedRoutines = <Routine>[];
+    for (final r in routines) {
+      if (r.category != null && r.category!.toLowerCase() == lower) {
+        final updated = r.copyWith(clearCategory: true);
+        updatedRoutines.add(updated);
+        changedRoutines.add(updated);
+      } else {
+        updatedRoutines.add(r);
+      }
+    }
+    routines = updatedRoutines;
+    _save();
+    for (final r in changedRoutines) {
+      unawaited(_firebaseSync.syncRoutine(currentUserId, r));
+    }
+  }
+
+  void _ensureCategoryRegistered(String? category) {
+    final clean = category?.trim();
+    if (clean == null || clean.isEmpty) return;
+    final exists =
+        routineCategories.any((c) => c.toLowerCase() == clean.toLowerCase());
+    if (!exists) {
+      routineCategories = List<String>.from(routineCategories)..add(clean);
+    }
+  }
+
   // --- ROUTINE OPERATIONS ---
   void addRoutine(String name, int defaultRest, List<RoutineExercise> exercises,
       {RoutineExecutionType executionType = RoutineExecutionType.standard,
-      int circuitCycles = 3}) {
+      int circuitCycles = 3,
+      String? category}) {
+    final cleanCat = category?.trim();
+    final effectiveCat =
+        (cleanCat != null && cleanCat.isNotEmpty) ? cleanCat : null;
+    _ensureCategoryRegistered(effectiveCat);
     final r = Routine(
       id: "routine-${DateTime.now().millisecondsSinceEpoch}",
       name: name,
@@ -2961,6 +3074,7 @@ class WorkoutProvider extends ChangeNotifier {
       exercises: exercises,
       executionType: executionType,
       circuitCycles: circuitCycles,
+      category: effectiveCat,
     );
     routines = List<Routine>.from(routines)..add(r);
     _save();
@@ -2970,6 +3084,7 @@ class WorkoutProvider extends ChangeNotifier {
   void updateRoutine(Routine r) {
     final idx = routines.indexWhere((item) => item.id == r.id);
     if (idx != -1) {
+      _ensureCategoryRegistered(r.category);
       routines = List<Routine>.from(routines);
       routines[idx] = r;
       _save();

@@ -409,6 +409,7 @@ class WeekTemplate {
 class PlannerState {
   final List<LibraryExercise> library;
   final List<Routine> routines;
+  final List<String> routineCategories;
   final Map<String, List<String>> planner;
   final Map<String, WeekTemplate> weekTemplates;
   final List<WorkoutBlock> continuousBlocks; // Dia -> lista de strings de ID/Prefixo
@@ -425,12 +426,13 @@ class PlannerState {
   final List<String> unlockedBadgeIds;
   final List<ActiveWorkoutState> postponedWorkouts;
   // Timestamps ISO por campo mesclável ('planner', 'continuousBlocks',
-  // 'weekTemplates') para merge campo-a-campo no sync com a nuvem.
+  // 'weekTemplates', 'routineCategories') para merge campo-a-campo no sync com a nuvem.
   final Map<String, String> fieldUpdatedAt;
 
   PlannerState({
     required this.library,
     required this.routines,
+    List<String>? routineCategories,
     required this.planner,
     Map<String, WeekTemplate>? weekTemplates,
     required this.continuousBlocks,
@@ -447,7 +449,8 @@ class PlannerState {
     List<String>? deletedHealthWorkoutIds,
     List<String>? unlockedBadgeIds,
     Map<String, String>? fieldUpdatedAt,
-  }) : weekTemplates = weekTemplates ?? {},
+  }) : routineCategories = routineCategories ?? [],
+       weekTemplates = weekTemplates ?? {},
        dietHistory = dietHistory ?? {},
        deletedHealthWorkoutIds = deletedHealthWorkoutIds ?? [],
        unlockedBadgeIds = unlockedBadgeIds ?? [],
@@ -463,6 +466,7 @@ class PlannerState {
   PlannerState copyWith({
     List<LibraryExercise>? library,
     List<Routine>? routines,
+    List<String>? routineCategories,
     Map<String, List<String>>? planner,
     Map<String, WeekTemplate>? weekTemplates,
     List<WorkoutBlock>? continuousBlocks,
@@ -484,6 +488,7 @@ class PlannerState {
     return PlannerState(
       library: library ?? this.library,
       routines: routines ?? this.routines,
+      routineCategories: routineCategories ?? this.routineCategories,
       planner: planner ?? this.planner,
       weekTemplates: weekTemplates ?? this.weekTemplates,
       continuousBlocks: continuousBlocks ?? this.continuousBlocks,
@@ -506,6 +511,7 @@ class PlannerState {
   Map<String, dynamic> toJson() => {
     'library': library.map((e) => e.toJson()).toList(),
     'routines': routines.map((r) => r.toJson()).toList(),
+    'routineCategories': routineCategories,
     'planner': planner,
     'weekTemplates': weekTemplates.map((k, v) => MapEntry(k, v.toJson())),
     'continuousBlocks': continuousBlocks.map((b) => b.toJson()).toList(),
@@ -582,6 +588,12 @@ class PlannerState {
           : [],
       routines: json['routines'] != null
           ? (json['routines'] as List).map((r) => Routine.fromJson(r)).toList()
+          : [],
+      routineCategories: json['routineCategories'] != null
+          ? (json['routineCategories'] as List)
+              .map((c) => c.toString().trim())
+              .where((c) => c.isNotEmpty)
+              .toList()
           : [],
       planner: plannerMap,
       weekTemplates: weekTemplatesMap,

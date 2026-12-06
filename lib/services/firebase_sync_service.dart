@@ -790,7 +790,12 @@ class FirebaseSyncService {
       // Merge campo-a-campo dos dados de planejamento: quando o estado
       // local tem timestamp mais recente para um campo específico, a
       // versão local vence apenas aquele campo (em vez do estado inteiro).
-      const mergeableFields = ['planner', 'continuousBlocks', 'weekTemplates'];
+      const mergeableFields = [
+        'planner',
+        'continuousBlocks',
+        'weekTemplates',
+        'routineCategories',
+      ];
       final mergedFieldTs = Map<String, String>.from(remoteState.fieldUpdatedAt);
       var fieldMergeApplied = false;
       for (final field in mergeableFields) {
@@ -808,6 +813,10 @@ class FirebaseSyncService {
             case 'weekTemplates':
               combinedState = combinedState.copyWith(
                   weekTemplates: localState.weekTemplates);
+              break;
+            case 'routineCategories':
+              combinedState = combinedState.copyWith(
+                  routineCategories: localState.routineCategories);
               break;
           }
           mergedFieldTs[field] = localTs;
@@ -973,6 +982,7 @@ class FirebaseSyncService {
       );
     }).toList();
 
+    final cleanCat = routine.category?.trim();
     return Routine(
       id: routine.id,
       name: name,
@@ -981,6 +991,9 @@ class FirebaseSyncService {
       isDynamicExercise: routine.isDynamicExercise,
       executionType: routine.executionType,
       circuitCycles: routine.circuitCycles,
+      category: (cleanCat != null && cleanCat.isNotEmpty)
+          ? (cleanCat.length > 40 ? cleanCat.substring(0, 40) : cleanCat)
+          : null,
     );
   }
 
