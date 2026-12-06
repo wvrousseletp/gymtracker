@@ -325,7 +325,11 @@ class _HistoryTabState extends State<HistoryTab> {
           if (rawHistory.isNotEmpty)
             Builder(builder: (context) {
               final now = DateTime.now();
+              final currentMonthStart = DateTime(now.year, now.month, 1);
               final prevMonthDate = DateTime(now.year, now.month - 1, 1);
+              final prevMonthLastDay = DateTime(now.year, now.month, 0).day;
+              final cutoffDay =
+                  now.day <= prevMonthLastDay ? now.day : prevMonthLastDay;
 
               final monthLogs = rawHistory.where((log) {
                 if (log.isRestDayLog) return false;
@@ -334,12 +338,19 @@ class _HistoryTabState extends State<HistoryTab> {
               }).toList();
               if (monthLogs.isEmpty) return const SizedBox.shrink();
 
-              final prevMonthLogs = rawHistory.where((log) {
+              final bool hasPriorHistory = rawHistory.any((log) {
+                if (log.isRestDayLog) return false;
+                final dt = DateTime.tryParse(log.date)?.toLocal();
+                return dt != null && dt.isBefore(currentMonthStart);
+              });
+
+              final prevPeriodLogs = rawHistory.where((log) {
                 if (log.isRestDayLog) return false;
                 final dt = DateTime.tryParse(log.date)?.toLocal();
                 return dt != null &&
                     dt.year == prevMonthDate.year &&
-                    dt.month == prevMonthDate.month;
+                    dt.month == prevMonthDate.month &&
+                    dt.day <= cutoffDay;
               }).toList();
 
               double sumVolume(List<WorkoutLog> logs) {
@@ -363,18 +374,18 @@ class _HistoryTabState extends State<HistoryTab> {
 
               final double monthVolume = sumVolume(monthLogs);
               final int monthSeconds = sumSeconds(monthLogs);
-              final double prevVolume = sumVolume(prevMonthLogs);
-              final int prevSeconds = sumSeconds(prevMonthLogs);
+              final double prevVolume = sumVolume(prevPeriodLogs);
+              final int prevSeconds = sumSeconds(prevPeriodLogs);
 
-              final int? volDeltaPct = prevVolume > 0
-                  ? (((monthVolume - prevVolume) / prevVolume) * 100).round()
-                  : null;
-              final int? timeDeltaPct = prevSeconds > 0
-                  ? (((monthSeconds - prevSeconds) / prevSeconds) * 100).round()
-                  : null;
-              final int? countDelta = prevMonthLogs.isNotEmpty
-                  ? (monthLogs.length - prevMonthLogs.length)
-                  : null;
+              final int monthMinutes = monthSeconds ~/ 60;
+              final int h = monthMinutes ~/ 60;
+              final int m = monthMinutes % 60;
+              final volLabel = monthVolume >= 1000
+                  ? "${(monthVolume / 1000).toStringAsFixed(1)}t"
+                  : "${monthVolume.toStringAsFixed(0)}kg";
+              final hoursLabel = h > 0
+                  ? (m > 0 ? "${h}h ${m}m" : "${h}h")
+                  : "${monthMinutes}min";
 
               Widget buildDeltaBadge(String label, bool isPositive, bool isNeutral) {
                 final Color c = isNeutral
@@ -395,65 +406,103 @@ class _HistoryTabState extends State<HistoryTab> {
                 );
               }
 
-              final int monthMinutes = monthSeconds ~/ 60;
-              final int h = monthMinutes ~/ 60;
-              final int m = monthMinutes % 60;
-              final volLabel = monthVolume >= 1000
-                  ? "${(monthVolume / 1000).toStringAsFixed(1)}t"
-                  : "${monthVolume.toStringAsFixed(0)}kg";
-              final hoursLabel = h > 0
-                  ? (m > 0 ? "${h}h ${m}m" : "${h}h")
-                  : "${monthMinutes}min";
+              Widget? countDeltaWidget;
+              Widget? volDeltaWidget;
+              Widget? timeDeltaWidget;
+
+              if (hasPriorHistory) {
+                final countDelta = monthLogs.length - prevPeriodLogs.length;
+                countDeltaWidget = buildDeltaBadge(
+                  countDelta == 0
+                      ? "= mês ant."
+                      : "${countDelta > 0 ? '+' : ''}$countDelta",
+                  countDelta >= 0,
+                  countDelta == 0,
+                );
+
+                if (prevVolume > 0) {
+                  final pct =
+                      (((monthVolume - prevVolume) / prevVolume) * 100).round();
+                  volDeltaWidget = buildDeltaBadge(
+                    "${pct > 0 ? '+' : ''}$pct%",
+                    pct >= 0,
+                    pct == 0,
+                  );
+                } else if (monthVolume > 0) {
+                  volDeltaWidget = buildDeltaBadge("+$volLabel", true, false);
+                }
+
+                if (prevSeconds > 0) {
+                  final pct =
+                      (((monthSeconds - prevSeconds) / prevSeconds) * 100)
+                          .round();
+                  timeDeltaWidget = buildDeltaBadge(
+                    "${pct > 0 ? '+' : ''}$pct%",
+                    pct >= 0,
+                    pct == 0,
+                  );
+                } else if (monthSeconds > 0) {
+                  timeDeltaWidget = buildDeltaBadge("+$hoursLabel", true, false);
+                }
+              }
+
+              final String periodCaption = now.day == 1
+                  ? "Comparativo do dia 1 vs. dia 1 do mês anterior"
+                  : "Comparativo até o dia ${now.day} vs. mesmo período do mês anterior";
 
               return Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                 child: GlassCard(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   borderColor: widget.accentColor.withOpacity(0.22),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Column(
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
                         children: [
-                          Text("ESTE MÊS", style: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF8E8E93), fontSize: 9, fontWeight: FontWeight.w800)),
-                          const SizedBox(height: 2),
-                          Text("${monthLogs.length} treinos", style: TextStyle(color: isDark ? Colors.white : const Color(0xFF1C1C1E), fontSize: 13, fontWeight: FontWeight.w900)),
-                          if (countDelta != null)
-                            buildDeltaBadge(
-                              "${countDelta > 0 ? '+' : ''}$countDelta vs. mês ant.",
-                              countDelta >= 0,
-                              countDelta == 0,
-                            ),
+                          Column(
+                            children: [
+                              Text("ESTE MÊS", style: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF8E8E93), fontSize: 9, fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 2),
+                              Text("${monthLogs.length} treinos", style: TextStyle(color: isDark ? Colors.white : const Color(0xFF1C1C1E), fontSize: 13, fontWeight: FontWeight.w900)),
+                              if (countDeltaWidget != null) countDeltaWidget,
+                            ],
+                          ),
+                          Container(width: 1, height: 30, color: (isDark ? Colors.white : Colors.black).withOpacity(0.08)),
+                          Column(
+                            children: [
+                              Text("VOLUME (MÊS)", style: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF8E8E93), fontSize: 9, fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 2),
+                              Text(volLabel, style: TextStyle(color: widget.accentColor, fontSize: 13, fontWeight: FontWeight.w900)),
+                              if (volDeltaWidget != null) volDeltaWidget,
+                            ],
+                          ),
+                          Container(width: 1, height: 30, color: (isDark ? Colors.white : Colors.black).withOpacity(0.08)),
+                          Column(
+                            children: [
+                              Text("TEMPO (MÊS)", style: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF8E8E93), fontSize: 9, fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 2),
+                              Text(hoursLabel, style: TextStyle(color: isDark ? Colors.white : const Color(0xFF1C1C1E), fontSize: 13, fontWeight: FontWeight.w900)),
+                              if (timeDeltaWidget != null) timeDeltaWidget,
+                            ],
+                          ),
                         ],
                       ),
-                      Container(width: 1, height: 30, color: (isDark ? Colors.white : Colors.black).withOpacity(0.08)),
-                      Column(
-                        children: [
-                          Text("VOLUME (MÊS)", style: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF8E8E93), fontSize: 9, fontWeight: FontWeight.w800)),
-                          const SizedBox(height: 2),
-                          Text(volLabel, style: TextStyle(color: widget.accentColor, fontSize: 13, fontWeight: FontWeight.w900)),
-                          if (volDeltaPct != null)
-                            buildDeltaBadge(
-                              "${volDeltaPct > 0 ? '+' : ''}$volDeltaPct% vs. mês ant.",
-                              volDeltaPct >= 0,
-                              volDeltaPct == 0,
-                            ),
-                        ],
-                      ),
-                      Container(width: 1, height: 30, color: (isDark ? Colors.white : Colors.black).withOpacity(0.08)),
-                      Column(
-                        children: [
-                          Text("TEMPO (MÊS)", style: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF8E8E93), fontSize: 9, fontWeight: FontWeight.w800)),
-                          const SizedBox(height: 2),
-                          Text(hoursLabel, style: TextStyle(color: isDark ? Colors.white : const Color(0xFF1C1C1E), fontSize: 13, fontWeight: FontWeight.w900)),
-                          if (timeDeltaPct != null)
-                            buildDeltaBadge(
-                              "${timeDeltaPct > 0 ? '+' : ''}$timeDeltaPct% vs. mês ant.",
-                              timeDeltaPct >= 0,
-                              timeDeltaPct == 0,
-                            ),
-                        ],
-                      ),
+                      if (hasPriorHistory) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          periodCaption,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: isDark
+                                ? Colors.white30
+                                : const Color(0xFF8E8E93),
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
