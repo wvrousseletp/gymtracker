@@ -195,9 +195,24 @@ class _RoutinesTabState extends State<RoutinesTab> {
     final provider = context.select<WorkoutProvider, WorkoutProvider>((p) => p);
     final routines =
         context.select<WorkoutProvider, List<Routine>>((p) => p.routines);
-    // Rebuild cards when library exercises or categories change too.
+    // Rebuild cards when library exercises, categories, or history change too.
     context.select<WorkoutProvider, List<LibraryExercise>>((p) => p.library);
     context.select<WorkoutProvider, List<String>>((p) => p.routineCategories);
+    final history =
+        context.select<WorkoutProvider, List<WorkoutLog>>((p) => p.history);
+
+    final Map<String, DateTime> lastDoneByName = {};
+    for (final log in history) {
+      if (log.isRestDayLog) continue;
+      final dt = DateTime.tryParse(log.date)?.toLocal();
+      if (dt == null) continue;
+      final key = log.name.trim().toLowerCase();
+      if (key.isEmpty) continue;
+      final prev = lastDoneByName[key];
+      if (prev == null || dt.isAfter(prev)) {
+        lastDoneByName[key] = dt;
+      }
+    }
 
     final categories = provider.allRoutineCategories;
     final uncategorizedCount = routines
@@ -552,6 +567,8 @@ class _RoutinesTabState extends State<RoutinesTab> {
                                       provider,
                                       leftRoutine,
                                       libById,
+                                      lastDone: lastDoneByName[
+                                          leftRoutine.name.trim().toLowerCase()],
                                     ),
                                   ),
                                   const SizedBox(width: 10),
@@ -562,6 +579,10 @@ class _RoutinesTabState extends State<RoutinesTab> {
                                             provider,
                                             rightRoutine,
                                             libById,
+                                            lastDone: lastDoneByName[rightRoutine
+                                                .name
+                                                .trim()
+                                                .toLowerCase()],
                                           )
                                         : const SizedBox.shrink(),
                                   ),
@@ -638,12 +659,27 @@ class _RoutinesTabState extends State<RoutinesTab> {
     );
   }
 
+  String _formatLastDone(DateTime dt) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final doneDay = DateTime(dt.year, dt.month, dt.day);
+    final diffDays = today.difference(doneDay).inDays;
+    if (diffDays <= 0) return "Feito hoje";
+    if (diffDays == 1) return "Feito ontem";
+    if (diffDays < 7) return "Há $diffDays dias";
+    final weeks = (diffDays / 7).floor();
+    if (weeks < 5) return weeks == 1 ? "Há 1 sem." : "Há $weeks sem.";
+    final months = (diffDays / 30).floor();
+    return months == 1 ? "Há 1 mês" : "Há $months meses";
+  }
+
   Widget _buildRoutineCard(
     BuildContext context,
     WorkoutProvider provider,
     Routine routine,
-    Map<String, LibraryExercise> libById,
-  ) {
+    Map<String, LibraryExercise> libById, {
+    DateTime? lastDone,
+  }) {
     final accentColor = widget.accentColor;
 
     // Calcular estimativa de tempo total do treino
@@ -872,6 +908,31 @@ class _RoutinesTabState extends State<RoutinesTab> {
                   fontWeight: FontWeight.w600,
                 ),
               ),
+              if (lastDone != null) ...[
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.history_rounded,
+                      size: 11,
+                      color: categoryColor.withOpacity(0.85),
+                    ),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: Text(
+                        _formatLastDone(lastDone),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: categoryColor.withOpacity(0.9),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
 
               // Tags de músculos
               if (uniqueMuscles.isNotEmpty) ...[
@@ -1144,7 +1205,7 @@ class _RoutinesTabState extends State<RoutinesTab> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        "Crie, renomeie ou remova categorias. Excluir uma categoria não apaga seus modelos.",
+                        "Arraste para ordenar as abas, ou crie, renomeie e remova categorias. Excluir não apaga seus modelos.",
                         style: TextStyle(color: muted, fontSize: 12),
                       ),
                       const SizedBox(height: 12),
@@ -1164,11 +1225,16 @@ class _RoutinesTabState extends State<RoutinesTab> {
                             maxHeight:
                                 MediaQuery.of(ctx).size.height * 0.42,
                           ),
-                          child: ListView.separated(
+                          child: ReorderableListView.builder(
                             shrinkWrap: true,
+                            buildDefaultDragHandles: false,
                             itemCount: cats.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 8),
+                            onReorder: (oldIndex, newIndex) {
+                              HapticFeedback.selectionClick();
+                              provider.reorderRoutineCategories(
+                                  oldIndex, newIndex);
+                              setSheetState(() {});
+                            },
                             itemBuilder: (_, i) {
                               final cat = cats[i];
                               final catColor = _routineCategoryColor(cat,
@@ -1181,8 +1247,10 @@ class _RoutinesTabState extends State<RoutinesTab> {
                                       cat.toLowerCase())
                                   .length;
                               return Container(
+                                key: ValueKey("cat_${cat.toLowerCase()}"),
+                                margin: const EdgeInsets.only(bottom: 8),
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 8),
+                                    horizontal: 10, vertical: 8),
                                 decoration: BoxDecoration(
                                   color: (isDark ? Colors.white : Colors.black)
                                       .withOpacity(0.04),
@@ -1195,6 +1263,18 @@ class _RoutinesTabState extends State<RoutinesTab> {
                                 ),
                                 child: Row(
                                   children: [
+                                    ReorderableDragStartListener(
+                                      index: i,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                            right: 8, left: 2),
+                                        child: Icon(
+                                          Icons.drag_indicator_rounded,
+                                          color: muted.withOpacity(0.7),
+                                          size: 18,
+                                        ),
+                                      ),
+                                    ),
                                     Container(
                                       width: 10,
                                       height: 10,

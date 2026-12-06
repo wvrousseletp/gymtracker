@@ -151,10 +151,21 @@ struct LockScreenWidgetView: View {
                 }
                 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(context.attributes.workoutName.uppercased())
-                        .font(.system(size: 9, weight: .black))
-                        .foregroundColor(.orange)
-                        .kerning(0.6)
+                    HStack(spacing: 5) {
+                        Text(context.attributes.workoutName.uppercased())
+                            .font(.system(size: 9, weight: .black))
+                            .foregroundColor(.orange)
+                            .kerning(0.6)
+                        if let badge = context.state.supersetBadge, !badge.isEmpty {
+                            Text(badge)
+                                .font(.system(size: 8, weight: .black))
+                                .foregroundColor(.purple)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(Color.purple.opacity(0.22))
+                                .cornerRadius(5)
+                        }
+                    }
                     Text(context.state.exerciseName)
                         .font(.system(size: 14, weight: .bold))
                         .foregroundColor(.white)
@@ -456,6 +467,15 @@ struct DynamicIslandExpandedBottomView: View {
                 
                 Spacer()
                 VStack(alignment: .trailing, spacing: 1) {
+                    if let badge = context.state.supersetBadge, !badge.isEmpty {
+                        Text(badge)
+                            .font(.system(size: 7.5, weight: .black))
+                            .foregroundColor(.purple)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.purple.opacity(0.22))
+                            .cornerRadius(4)
+                    }
                     Text(context.state.exerciseName)
                         .font(.system(size: 11, weight: .bold))
                         .foregroundColor(.white)
@@ -472,9 +492,21 @@ struct DynamicIslandExpandedBottomView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(context.state.exerciseName)
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(.white)
+                        HStack(spacing: 5) {
+                            Text(context.state.exerciseName)
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            if let badge = context.state.supersetBadge, !badge.isEmpty {
+                                Text(badge)
+                                    .font(.system(size: 8, weight: .black))
+                                    .foregroundColor(.purple)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1.5)
+                                    .background(Color.purple.opacity(0.22))
+                                    .cornerRadius(5)
+                            }
+                        }
                         if !context.state.isCardio {
                             Text(context.state.currentSetInfo)
                                 .font(.system(size: 10))

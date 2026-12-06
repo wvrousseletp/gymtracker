@@ -230,6 +230,7 @@ func updateLiveActivityFromUserDefaults() {
     var totalSets = 0
     
     var isCardio = false
+    var supersetBadge: String? = nil
     
     if let exercises = json["exercises"] as? [[String: Any]],
        let currentIndex = json["currentExerciseIndex"] as? Int,
@@ -254,6 +255,18 @@ func updateLiveActivityFromUserDefaults() {
         } else {
             setInfo = "Série \(completedCount + 1) de \(sets) • \(reps) reps"
         }
+
+        if let supId = currentExercise["supersetId"] as? String, !supId.isEmpty {
+            let groupIndices = exercises.enumerated()
+                .filter { ($0.element["supersetId"] as? String) == supId }
+                .map { $0.offset }
+            if groupIndices.count >= 2, let pos = groupIndices.firstIndex(of: currentIndex) {
+                let letters = ["A", "B", "C", "D"]
+                let letter = pos < letters.count ? letters[pos] : "\(pos + 1)"
+                let prefix = groupIndices.count == 2 ? "BI-SET" : "SUPERSET"
+                supersetBadge = "\(prefix) \(letter)"
+            }
+        }
     }
     
     if let restTimer = json["restTimer"] as? [String: Any],
@@ -273,7 +286,8 @@ func updateLiveActivityFromUserDefaults() {
         restIsPrep: restIsPrep,
         completedSets: completedSets,
         totalSets: totalSets,
-        isCardio: isCardio
+        isCardio: isCardio,
+        supersetBadge: supersetBadge
     )
     
     let staleDate: Date? = isPaused ? nil : restEndDate

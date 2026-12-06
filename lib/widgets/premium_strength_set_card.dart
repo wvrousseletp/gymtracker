@@ -512,6 +512,116 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                       }),
                   ],
                 ),
+                // Post-failure smart hint from previous set
+                if (widget.setIndex > 0 &&
+                    (widget.setIndex - 1) < widget.ex.failureReport.length &&
+                    widget.ex.failureReport[widget.setIndex - 1])
+                  Builder(builder: (context) {
+                    final prevIdx = widget.setIndex - 1;
+                    final int? prevFailRep =
+                        prevIdx < widget.ex.failureReps.length
+                            ? widget.ex.failureReps[prevIdx]
+                            : null;
+                    final wList = widget.ex.weightsPerSet;
+                    final double prevWeight =
+                        (wList != null && prevIdx < wList.length)
+                            ? wList[prevIdx]
+                            : widget.ex.weight;
+                    final String hintText =
+                        (prevFailRep != null && prevFailRep > 0)
+                            ? (isTime
+                                ? "Última série: falha em ${prevFailRep}s"
+                                : "Última série: falha na $prevFailRepª rep")
+                            : "Última série: houve falha";
+
+                    final bool canSuggestDrop = !isTime &&
+                        weight > 0 &&
+                        widget.onSaveValues != null &&
+                        weight >= prevWeight;
+                    final double dropStep = weight >= 20
+                        ? (((weight * 0.05) / 2.5).round().clamp(1, 4)) * 2.5
+                        : (weight >= 10 ? 2.5 : 1.0);
+                    final double suggestedWeight =
+                        (weight - dropStep).clamp(0.0, weight);
+                    final String dropLabel = dropStep % 1 == 0
+                        ? "${dropStep.toInt()} kg"
+                        : "${dropStep.toStringAsFixed(1)} kg";
+
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.withOpacity(isDark ? 0.12 : 0.14),
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color:
+                                Colors.amber.withOpacity(isDark ? 0.32 : 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.lightbulb_outline_rounded,
+                              size: 14,
+                              color: isDark
+                                  ? Colors.amberAccent
+                                  : const Color(0xFFB45309),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                hintText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: isDark
+                                      ? Colors.amberAccent
+                                      : const Color(0xFF92400E),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (canSuggestDrop) ...[
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  HapticFeedback.lightImpact();
+                                  widget.onSaveValues!(suggestedWeight, reps);
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.amber
+                                        .withOpacity(isDark ? 0.22 : 0.24),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: Colors.amber.withOpacity(0.55),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    "-$dropLabel",
+                                    style: TextStyle(
+                                      color: isDark
+                                          ? Colors.amberAccent
+                                          : const Color(0xFF78350F),
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+
                 const SizedBox(height: 14),
 
                 // Reps, Weight (or Bodyweight) and tappable RIR Values

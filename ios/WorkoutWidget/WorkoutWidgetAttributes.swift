@@ -16,6 +16,7 @@ struct WorkoutWidgetAttributes: ActivityAttributes {
         var completedSets: Int
         var totalSets: Int
         var isCardio: Bool
+        var supersetBadge: String? = nil
     }
     
     var workoutName: String

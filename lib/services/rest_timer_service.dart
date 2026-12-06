@@ -17,6 +17,7 @@ class RestTimerService {
       const MethodChannel('com.vicente.losmooscles/watch');
 
   Timer? _timer;
+  Timer? _overtimeReminderTimer;
 
   // Public reactive state (listen with ValueListenableBuilder)
   final ValueNotifier<int> secondsRemaining = ValueNotifier<int>(0);
@@ -44,6 +45,8 @@ class RestTimerService {
     VoidCallback? onCompleted,
   }) {
     _timer?.cancel();
+    _overtimeReminderTimer?.cancel();
+    _overtimeReminderTimer = null;
 
     isActive.value = true;
     isPrep.value = prep;
@@ -83,6 +86,8 @@ class RestTimerService {
   void clear() {
     _timer?.cancel();
     _timer = null;
+    _overtimeReminderTimer?.cancel();
+    _overtimeReminderTimer = null;
     isActive.value = false;
     isPrep.value = false;
     secondsRemaining.value = 0;
@@ -96,6 +101,7 @@ class RestTimerService {
   }
 
   void _handleCompleted() {
+    final wasPrep = isPrep.value;
     HapticFeedback.heavyImpact();
     isActive.value = false;
     isPrep.value = false;
@@ -103,6 +109,14 @@ class RestTimerService {
     final cb = onTimerCompleted;
     onTimerCompleted = null;
     cb?.call();
+
+    // Discreet extra haptic nudge if user stays +30s past rest in foreground
+    if (!wasPrep) {
+      _overtimeReminderTimer?.cancel();
+      _overtimeReminderTimer = Timer(const Duration(seconds: 30), () {
+        HapticFeedback.mediumImpact();
+      });
+    }
   }
 
   Future<void> _notifyNativeStart({

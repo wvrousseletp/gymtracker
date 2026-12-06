@@ -3059,6 +3059,21 @@ class WorkoutProvider extends ChangeNotifier {
     }
   }
 
+  /// Reordena as categorias de rotina (usado para fixar favoritas no início da barra de filtros).
+  void reorderRoutineCategories(int oldIndex, int newIndex) {
+    final current = allRoutineCategories;
+    if (oldIndex < 0 || oldIndex >= current.length) return;
+    if (newIndex > oldIndex) newIndex -= 1;
+    if (newIndex < 0 || newIndex >= current.length || oldIndex == newIndex) {
+      return;
+    }
+    final reordered = List<String>.from(current);
+    final item = reordered.removeAt(oldIndex);
+    reordered.insert(newIndex, item);
+    routineCategories = reordered;
+    _save();
+  }
+
   void _ensureCategoryRegistered(String? category) {
     final clean = category?.trim();
     if (clean == null || clean.isEmpty) return;

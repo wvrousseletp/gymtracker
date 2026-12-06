@@ -894,10 +894,14 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
   // MARK: - Rest Timer Notifications
 
   private let restTimerNotificationId = "com.vicente.losmooscles.restTimer"
+  private let restTimerOvertimeNotificationId = "com.vicente.losmooscles.restTimerOvertime"
 
   private func scheduleRestTimerNotification(seconds: Int, isPrep: Bool, nextExName: String) {
-    // Cancel any previous rest timer notification
-    UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [restTimerNotificationId])
+    // Cancel any previous rest timer notifications
+    UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [
+      restTimerNotificationId,
+      restTimerOvertimeNotificationId
+    ])
     
     let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
     let mode = sharedDefaults?.string(forKey: "restTimerMode") ?? "all"
@@ -929,10 +933,38 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         print("[AppDelegate] Failed to schedule rest timer notification: \(error.localizedDescription)")
       }
     }
+
+    // Discreet +30s overtime reminder so the user notices if rest runs long
+    if !isPrep {
+      let overtimeContent = UNMutableNotificationContent()
+      overtimeContent.title = "⏱️ Descanso excedido (+30s)"
+      overtimeContent.body = "Hora da próxima série: \(nextExName)"
+      overtimeContent.sound = UNNotificationSound.default
+      if #available(iOS 15.0, *) {
+        overtimeContent.interruptionLevel = .timeSensitive
+      }
+      let overtimeTrigger = UNTimeIntervalNotificationTrigger(
+        timeInterval: TimeInterval(seconds + 30),
+        repeats: false
+      )
+      let overtimeRequest = UNNotificationRequest(
+        identifier: restTimerOvertimeNotificationId,
+        content: overtimeContent,
+        trigger: overtimeTrigger
+      )
+      UNUserNotificationCenter.current().add(overtimeRequest) { error in
+        if let error = error {
+          print("[AppDelegate] Failed to schedule overtime notification: \(error.localizedDescription)")
+        }
+      }
+    }
   }
 
   private func clearRestTimerNotification() {
-    UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [restTimerNotificationId])
+    UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [
+      restTimerNotificationId,
+      restTimerOvertimeNotificationId
+    ])
   }
 
   private let workoutStartedNotificationId = "com.vicente.losmooscles.workoutStarted"
@@ -1165,6 +1197,7 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
     var completedSets = 0
     var totalSets = 0
     var isCardio = false
+    var supersetBadge: String? = nil
     
     if let exercises = json["exercises"] as? [[String: Any]],
        let currentIndex = json["currentExerciseIndex"] as? Int,
@@ -1190,6 +1223,18 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
             setInfo = "Série \(completedCount + 1) de \(sets) • \(weight)kg x \(reps) reps"
         } else {
             setInfo = "Série \(completedCount + 1) de \(sets) • \(reps) reps"
+        }
+
+        if let supId = currentExercise["supersetId"] as? String, !supId.isEmpty {
+            let groupIndices = exercises.enumerated()
+                .filter { ($0.element["supersetId"] as? String) == supId }
+                .map { $0.offset }
+            if groupIndices.count >= 2, let pos = groupIndices.firstIndex(of: currentIndex) {
+                let letters = ["A", "B", "C", "D"]
+                let letter = pos < letters.count ? letters[pos] : "\(pos + 1)"
+                let prefix = groupIndices.count == 2 ? "BI-SET" : "SUPERSET"
+                supersetBadge = "\(prefix) \(letter)"
+            }
         }
     }
     
@@ -1228,7 +1273,8 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         restIsPrep: finalRestIsPrep,
         completedSets: completedSets,
         totalSets: totalSets,
-        isCardio: isCardio
+        isCardio: isCardio,
+        supersetBadge: supersetBadge
     )
     
     // Also save current back so it's not lost
@@ -1296,7 +1342,8 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         restIsPrep: isPrep,
         completedSets: current.completedSets,
         totalSets: current.totalSets,
-        isCardio: current.isCardio
+        isCardio: current.isCardio,
+        supersetBadge: current.supersetBadge
     )
     Task {
         if #available(iOS 16.2, *) {
@@ -1331,7 +1378,8 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         restIsPrep: false,
         completedSets: current.completedSets,
         totalSets: current.totalSets,
-        isCardio: current.isCardio
+        isCardio: current.isCardio,
+        supersetBadge: current.supersetBadge
     )
     Task {
         if #available(iOS 16.2, *) {
