@@ -27,6 +27,15 @@ struct RestRing: View {
 }
 
 @available(iOSApplicationExtension 16.1, *)
+private func isRestOvertime(_ context: ActivityViewContext<WorkoutWidgetAttributes>, endDate: Date) -> Bool {
+    if endDate <= Date() { return true }
+    if #available(iOSApplicationExtension 16.2, *) {
+        return context.isStale
+    }
+    return false
+}
+
+@available(iOSApplicationExtension 16.1, *)
 struct WorkoutLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkoutWidgetAttributes.self) { context in
@@ -70,10 +79,13 @@ struct WorkoutLiveActivity: Widget {
                 }
                 
             } compactLeading: {
-                if let endDate = context.state.restTimerEndDate, endDate > Date() {
+                if !context.state.isPaused,
+                   let endDate = context.state.restTimerEndDate {
+                    let isOvertime = isRestOvertime(context, endDate: endDate)
                     let isPrep = context.state.restIsPrep
-                    Image(systemName: isPrep ? "bolt.fill" : "timer")
-                        .foregroundColor(isPrep ? .yellow : .orange)
+                    let accent: Color = isOvertime ? .red : (isPrep ? .yellow : .orange)
+                    Image(systemName: (isPrep && !isOvertime) ? "bolt.fill" : "timer")
+                        .foregroundColor(accent)
                         .font(.system(size: 12, weight: .bold))
                 } else {
                     Image(systemName: "figure.strengthtraining.traditional")
@@ -82,17 +94,19 @@ struct WorkoutLiveActivity: Widget {
                 }
                 
             } compactTrailing: {
-                if let endDate = context.state.restTimerEndDate, endDate > Date() {
-                    let isPrep = context.state.restIsPrep
-                    Text(endDate, style: .timer)
-                        .font(.system(size: 11, weight: .black, design: .rounded))
-                        .foregroundColor(isPrep ? .yellow : .orange)
-                        .monospacedDigit()
-                        .frame(maxWidth: 44)
-                } else if context.state.isPaused {
+                if context.state.isPaused {
                     Text("Paused")
                         .font(.system(size: 9, weight: .bold))
                         .foregroundColor(.yellow)
+                } else if let endDate = context.state.restTimerEndDate {
+                    let isOvertime = isRestOvertime(context, endDate: endDate)
+                    let isPrep = context.state.restIsPrep
+                    let accent: Color = isOvertime ? .red : (isPrep ? .yellow : .orange)
+                    Text(endDate, style: .timer)
+                        .font(.system(size: 11, weight: .black, design: .rounded))
+                        .foregroundColor(accent)
+                        .monospacedDigit()
+                        .frame(maxWidth: 44)
                 } else {
                     Text(context.state.workoutStartDate ?? Date(timeIntervalSinceNow: Double(-context.state.elapsedSeconds)), style: .timer)
                         .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -102,10 +116,13 @@ struct WorkoutLiveActivity: Widget {
                 }
                 
             } minimal: {
-                if let endDate = context.state.restTimerEndDate, endDate > Date() {
+                if !context.state.isPaused,
+                   let endDate = context.state.restTimerEndDate {
+                    let isOvertime = isRestOvertime(context, endDate: endDate)
                     let isPrep = context.state.restIsPrep
-                    Image(systemName: isPrep ? "bolt.fill" : "timer")
-                        .foregroundColor(isPrep ? .yellow : .orange)
+                    let accent: Color = isOvertime ? .red : (isPrep ? .yellow : .orange)
+                    Image(systemName: (isPrep && !isOvertime) ? "bolt.fill" : "timer")
+                        .foregroundColor(accent)
                 } else {
                     Image(systemName: "figure.strengthtraining.traditional")
                         .foregroundColor(.orange)
@@ -161,36 +178,49 @@ struct LockScreenWidgetView: View {
             
             Divider().overlay(Color.white.opacity(0.1))
             
-            // Rest timer section (shows when rest is active)
-            if let endDate = context.state.restTimerEndDate,
-               endDate > Date() {
+            // Rest timer section (shows when rest is active or in overtime)
+            if !context.state.isPaused,
+               let endDate = context.state.restTimerEndDate {
+                let isOvertime = isRestOvertime(context, endDate: endDate)
                 let isPrep = context.state.restIsPrep
-                let accent: Color = isPrep ? .yellow : .orange
+                let accent: Color = isOvertime ? .red : (isPrep ? .yellow : .orange)
                 
                 HStack(spacing: 10) {
                     ZStack {
-                        Circle()
-                            .stroke(accent.opacity(0.18), lineWidth: 3)
-                            .frame(width: 36, height: 36)
-                        ProgressView(timerInterval: Date()...endDate, countsDown: true)
-                            .progressViewStyle(.circular)
-                            .tint(accent)
-                            .frame(width: 28, height: 28)
+                        if isOvertime {
+                            Circle()
+                                .fill(Color.red.opacity(0.18))
+                                .frame(width: 36, height: 36)
+                            Circle()
+                                .stroke(Color.red, lineWidth: 3)
+                                .frame(width: 30, height: 30)
+                            Image(systemName: "timer")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(.red)
+                        } else {
+                            Circle()
+                                .stroke(accent.opacity(0.18), lineWidth: 3)
+                                .frame(width: 36, height: 36)
+                            ProgressView(timerInterval: Date()...endDate, countsDown: true)
+                                .progressViewStyle(.circular)
+                                .tint(accent)
+                                .frame(width: 28, height: 28)
+                        }
                     }
                     
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(isPrep ? "TEMPO DE PREPARO" : "DESCANSO ATIVO")
+                        Text(isOvertime ? "TEMPO EXCEDIDO" : (isPrep ? "TEMPO DE PREPARO" : "DESCANSO ATIVO"))
                             .font(.system(size: 8, weight: .black))
                             .foregroundColor(accent)
                             .kerning(0.5)
                         HStack(spacing: 4) {
                             Text(endDate, style: .timer)
                                 .font(.system(size: 20, weight: .black, design: .rounded))
-                                .foregroundColor(.white)
+                                .foregroundColor(isOvertime ? .red : .white)
                                 .monospacedDigit()
-                            Text("restantes")
+                            Text(isOvertime ? "excedidos" : "restantes")
                                 .font(.system(size: 10))
-                                .foregroundColor(.white.opacity(0.5))
+                                .foregroundColor(isOvertime ? .red.opacity(0.8) : .white.opacity(0.5))
                                 .padding(.top, 4)
                         }
                     }
@@ -198,32 +228,34 @@ struct LockScreenWidgetView: View {
                     #if compiler(>=5.9)
                     if #available(iOS 17.0, *) {
                         HStack(spacing: 4) {
-                            Button(intent: AdjustRestIntent(deltaSeconds: -15)) {
-                                Text("-15s")
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 6)
-                                    .background(Color.white.opacity(0.14))
-                                    .cornerRadius(10)
-                            }
-                            .buttonStyle(.plain)
+                            if !isOvertime {
+                                Button(intent: AdjustRestIntent(deltaSeconds: -15)) {
+                                    Text("-15s")
+                                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 6)
+                                        .background(Color.white.opacity(0.14))
+                                        .cornerRadius(10)
+                                }
+                                .buttonStyle(.plain)
 
-                            Button(intent: AdjustRestIntent(deltaSeconds: 15)) {
-                                Text("+15s")
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 6)
-                                    .background(accent.opacity(0.28))
-                                    .cornerRadius(10)
+                                Button(intent: AdjustRestIntent(deltaSeconds: 15)) {
+                                    Text("+15s")
+                                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 6)
+                                        .background(accent.opacity(0.28))
+                                        .cornerRadius(10)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
 
                             Button(intent: SkipRestIntent()) {
                                 HStack(spacing: 2) {
-                                    Image(systemName: "forward.fill")
-                                    Text("Pular")
+                                    Image(systemName: isOvertime ? "xmark" : "forward.fill")
+                                    Text(isOvertime ? "Fechar" : "Pular")
                                 }
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundColor(.white)
@@ -237,8 +269,8 @@ struct LockScreenWidgetView: View {
                     } else {
                         Link(destination: URL(string: "losmooscles://skipRest")!) {
                             HStack(spacing: 3) {
-                                Image(systemName: "forward.fill")
-                                Text("Pular")
+                                Image(systemName: isOvertime ? "xmark" : "forward.fill")
+                                Text(isOvertime ? "Fechar" : "Pular")
                             }
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(.white)
@@ -251,8 +283,8 @@ struct LockScreenWidgetView: View {
                     #else
                     Link(destination: URL(string: "losmooscles://skipRest")!) {
                         HStack(spacing: 3) {
-                            Image(systemName: "forward.fill")
-                            Text("Pular")
+                            Image(systemName: isOvertime ? "xmark" : "forward.fill")
+                            Text(isOvertime ? "Fechar" : "Pular")
                         }
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(.white)
@@ -349,35 +381,48 @@ struct DynamicIslandExpandedBottomView: View {
     let context: ActivityViewContext<WorkoutWidgetAttributes>
     
     var body: some View {
-        if let endDate = context.state.restTimerEndDate,
-           endDate > Date() {
+        if !context.state.isPaused,
+           let endDate = context.state.restTimerEndDate {
+            let isOvertime = isRestOvertime(context, endDate: endDate)
             let isPrep = context.state.restIsPrep
-            let accent: Color = isPrep ? .yellow : .orange
+            let accent: Color = isOvertime ? .red : (isPrep ? .yellow : .orange)
             
             HStack(spacing: 10) {
                 ZStack {
-                    Circle()
-                        .stroke(accent.opacity(0.2), lineWidth: 3)
-                        .frame(width: 40, height: 40)
-                    ProgressView(timerInterval: Date()...endDate, countsDown: true)
-                        .progressViewStyle(.circular)
-                        .tint(accent)
-                        .frame(width: 30, height: 30)
+                    if isOvertime {
+                        Circle()
+                            .fill(Color.red.opacity(0.2))
+                            .frame(width: 40, height: 40)
+                        Circle()
+                            .stroke(Color.red, lineWidth: 3)
+                            .frame(width: 32, height: 32)
+                        Image(systemName: "timer")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(.red)
+                    } else {
+                        Circle()
+                            .stroke(accent.opacity(0.2), lineWidth: 3)
+                            .frame(width: 40, height: 40)
+                        ProgressView(timerInterval: Date()...endDate, countsDown: true)
+                            .progressViewStyle(.circular)
+                            .tint(accent)
+                            .frame(width: 30, height: 30)
+                    }
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(isPrep ? "PREPARO" : "DESCANSO")
+                    Text(isOvertime ? "TEMPO EXCEDIDO" : (isPrep ? "PREPARO" : "DESCANSO"))
                         .font(.system(size: 8, weight: .black))
                         .foregroundColor(accent)
                     Text(endDate, style: .timer)
                         .font(.system(size: 18, weight: .black, design: .rounded))
-                        .foregroundColor(.white)
+                        .foregroundColor(isOvertime ? .red : .white)
                         .monospacedDigit()
                 }
                 
                 #if compiler(>=5.9)
                 if #available(iOS 17.0, *) {
                     Button(intent: SkipRestIntent()) {
-                        Text("Pular")
+                        Text(isOvertime ? "Fechar" : "Pular")
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(.white)
                             .padding(.horizontal, 8)
@@ -388,7 +433,7 @@ struct DynamicIslandExpandedBottomView: View {
                     .buttonStyle(.plain)
                 } else {
                     Link(destination: URL(string: "losmooscles://skipRest")!) {
-                        Text("Pular")
+                        Text(isOvertime ? "Fechar" : "Pular")
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(.white)
                             .padding(.horizontal, 8)
@@ -399,7 +444,7 @@ struct DynamicIslandExpandedBottomView: View {
                 }
                 #else
                 Link(destination: URL(string: "losmooscles://skipRest")!) {
-                    Text("Pular")
+                    Text(isOvertime ? "Fechar" : "Pular")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(.white)
                         .padding(.horizontal, 8)

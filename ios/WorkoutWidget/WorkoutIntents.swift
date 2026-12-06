@@ -276,9 +276,15 @@ func updateLiveActivityFromUserDefaults() {
         isCardio: isCardio
     )
     
+    let staleDate: Date? = isPaused ? nil : restEndDate
     Task {
         for activity in Activity<WorkoutWidgetAttributes>.activities {
-            await activity.update(using: contentState)
+            if #available(iOSApplicationExtension 16.2, *) {
+                let content = ActivityContent(state: contentState, staleDate: staleDate)
+                await activity.update(content)
+            } else {
+                await activity.update(using: contentState)
+            }
         }
     }
 }

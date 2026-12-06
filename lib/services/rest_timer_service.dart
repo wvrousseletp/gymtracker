@@ -103,8 +103,6 @@ class RestTimerService {
     final cb = onTimerCompleted;
     onTimerCompleted = null;
     cb?.call();
-    // Clear native side (notification was already fired by the OS)
-    _notifyNativeClear();
   }
 
   Future<void> _notifyNativeStart({

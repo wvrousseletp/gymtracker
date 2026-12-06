@@ -1358,7 +1358,7 @@ class WorkoutProvider extends ChangeNotifier {
           setNum: computedRestTimer.nextSetNum,
           targetReps: computedRestTimer.nextTargetReps,
           targetWeight: computedRestTimer.nextTargetWeight,
-          onCompleted: clearRestTimer,
+          onCompleted: _onRestTimerCompleted,
         );
       } else {
         RestTimerService.instance.clear();
@@ -1461,8 +1461,19 @@ class WorkoutProvider extends ChangeNotifier {
       setNum: nextSetNum,
       targetReps: targetReps,
       targetWeight: targetWeight,
-      onCompleted: clearRestTimer,
+      onCompleted: _onRestTimerCompleted,
     );
+  }
+
+  void _onRestTimerCompleted() {
+    if (activeWorkout == null) return;
+    final active = activeWorkout!;
+
+    activeWorkout = active.copyWith(
+      clearRestTimer: true,
+    );
+
+    _save();
   }
 
   void clearRestTimer() {
@@ -1509,7 +1520,7 @@ class WorkoutProvider extends ChangeNotifier {
       setNum: newTimer.nextSetNum,
       targetReps: newTimer.nextTargetReps,
       targetWeight: newTimer.nextTargetWeight,
-      onCompleted: clearRestTimer,
+      onCompleted: _onRestTimerCompleted,
     );
   }
 

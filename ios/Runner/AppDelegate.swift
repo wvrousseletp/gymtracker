@@ -1203,11 +1203,8 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         let totalSeconds = restTimer["totalSeconds"] as? Int ?? 0
         restIsPrep = restTimer["isPrep"] as? Bool ?? false
         let endDate = Date(timeIntervalSince1970: endTimeMs / 1000.0)
-        
-        if endDate > Date() {
-            restTimerEndDate = endDate
-            restTimerTotalSeconds = totalSeconds
-        }
+        restTimerEndDate = endDate
+        restTimerTotalSeconds = totalSeconds
     }
     
     if postponed {
@@ -1239,18 +1236,35 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
     self.currentRestTotalSeconds = finalRestTotalSeconds
     self.currentRestIsPrep = finalRestIsPrep
     
+    let staleDate: Date? = isPaused ? nil : finalRestEndDate
+
     if let activity = workoutActivity as? Activity<WorkoutWidgetAttributes> {
         Task {
-            await activity.update(using: contentState)
+            if #available(iOS 16.2, *) {
+                let content = ActivityContent(state: contentState, staleDate: staleDate)
+                await activity.update(content)
+            } else {
+                await activity.update(using: contentState)
+            }
         }
     } else {
         let attributes = WorkoutWidgetAttributes(workoutName: workoutName)
         do {
-            let activity = try Activity<WorkoutWidgetAttributes>.request(
-                attributes: attributes,
-                contentState: contentState,
-                pushType: nil
-            )
+            let activity: Activity<WorkoutWidgetAttributes>
+            if #available(iOS 16.2, *) {
+                let content = ActivityContent(state: contentState, staleDate: staleDate)
+                activity = try Activity<WorkoutWidgetAttributes>.request(
+                    attributes: attributes,
+                    content: content,
+                    pushType: nil
+                )
+            } else {
+                activity = try Activity<WorkoutWidgetAttributes>.request(
+                    attributes: attributes,
+                    contentState: contentState,
+                    pushType: nil
+                )
+            }
             workoutActivity = activity
             print("Successfully started Live Activity: \(activity.id)")
         } catch {
@@ -1276,6 +1290,7 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         currentSetInfo: nextExName.isEmpty ? current.currentSetInfo : nextExName,
         isPaused: current.isPaused,
         elapsedSeconds: current.elapsedSeconds,
+        workoutStartDate: current.workoutStartDate,
         restTimerEndDate: endDate,
         restTimerTotalSeconds: totalSeconds,
         restIsPrep: isPrep,
@@ -1284,7 +1299,12 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         isCardio: current.isCardio
     )
     Task {
-        await activity.update(using: updated)
+        if #available(iOS 16.2, *) {
+            let content = ActivityContent(state: updated, staleDate: endDate)
+            await activity.update(content)
+        } else {
+            await activity.update(using: updated)
+        }
         print("[AppDelegate] Live Activity rest timer updated: \(endDate), isPrep=\(isPrep)")
     }
     #endif
@@ -1305,6 +1325,7 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         currentSetInfo: current.currentSetInfo,
         isPaused: current.isPaused,
         elapsedSeconds: current.elapsedSeconds,
+        workoutStartDate: current.workoutStartDate,
         restTimerEndDate: nil,
         restTimerTotalSeconds: 0,
         restIsPrep: false,
@@ -1313,7 +1334,12 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         isCardio: current.isCardio
     )
     Task {
-        await activity.update(using: updated)
+        if #available(iOS 16.2, *) {
+            let content = ActivityContent(state: updated, staleDate: nil)
+            await activity.update(content)
+        } else {
+            await activity.update(using: updated)
+        }
         print("[AppDelegate] Live Activity rest timer cleared")
     }
     #endif
