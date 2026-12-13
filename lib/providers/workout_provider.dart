@@ -827,10 +827,14 @@ class WorkoutProvider extends ChangeNotifier {
       insertAt++;
     }
 
-    // Descobre a carga de trabalho base (primeira série não-aquecimento)
+    // Descobre a carga e reps de trabalho base (primeira série não-aquecimento)
     double workingWeight = ex.weight;
     if (insertAt < (ex.weightsPerSet?.length ?? 0) && ex.weightsPerSet![insertAt] > 0) {
       workingWeight = ex.weightsPerSet![insertAt];
+    }
+    int workingReps = ex.reps;
+    if (insertAt < (ex.repsPerSet?.length ?? 0) && ex.repsPerSet![insertAt] > 0) {
+      workingReps = ex.repsPerSet![insertAt];
     }
     final double factor = insertAt == 0 ? 0.5 : 0.7;
     double warmupWeight = 0.0;
@@ -840,6 +844,10 @@ class WorkoutProvider extends ChangeNotifier {
           ? (raw / 2.5).round() * 2.5
           : raw.roundToDouble();
     }
+
+    final int warmupReps = ex.measurementType == MeasurementType.time
+        ? (workingReps ~/ 2).clamp(10, 60)
+        : (workingReps > 0 ? (workingReps / 2).round().clamp(1, workingReps) : 6);
 
     final newSetsState = List<bool>.from(ex.setsState);
     while (newSetsState.length < ex.sets) {
@@ -861,7 +869,7 @@ class WorkoutProvider extends ChangeNotifier {
     while (newReps.length < ex.sets) {
       newReps.add(ex.reps);
     }
-    newReps.insert(insertAt, ex.measurementType == MeasurementType.time ? (ex.reps ~/ 2).clamp(10, 60) : 12);
+    newReps.insert(insertAt, warmupReps);
 
     final newFailure = List<bool>.from(ex.failureReport);
     while (newFailure.length < ex.sets) {
