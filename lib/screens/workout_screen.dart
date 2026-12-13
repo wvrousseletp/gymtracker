@@ -5221,20 +5221,6 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
     );
   }
 
-  bool _shouldShowRpeForExercise(int exIdx) {
-    final active = widget.provider.state?.activeWorkout;
-    if (active == null) return false;
-
-    if (active.executionType == RoutineExecutionType.circuit &&
-        active.circuitCycles > 0) {
-      final exercisesPerCycle = active.exercises.length ~/ active.circuitCycles;
-      if (exercisesPerCycle == 0) return false;
-      return (exIdx + 1) % exercisesPerCycle == 0;
-    }
-
-    return true; // Always show for standard workouts
-  }
-
   void _scrollToNextSet(int exIdx, {bool fromUserSwipe = false}) {
     final active = widget.provider.state?.activeWorkout;
     if (active == null || exIdx < 0 || exIdx >= active.exercises.length) return;
@@ -5244,14 +5230,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
 
     if (allCompleted) {
       if (fromUserSwipe) return;
-
-      // If RPE has not been answered yet, show the RPE dialog instead of transitioning.
-      if (_shouldShowRpeForExercise(exIdx) && ex.rpe == null) {
-        _onSetCompleted(exIdx);
-      } else {
-        // Transition immediately since RPE is already recorded or not needed
-        _scrollToNextExerciseAfterRpe(exIdx);
-      }
+      _scrollToNextExerciseAfterRpe(exIdx);
     } else {
       if (fromUserSwipe) return;
 
@@ -5274,22 +5253,6 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
           });
         }
       }
-    }
-  }
-
-  void _onSetCompleted(int exIdx) {
-    final active = widget.provider.state?.activeWorkout;
-    if (active == null || exIdx < 0 || exIdx >= active.exercises.length) return;
-
-    final ex = active.exercises[exIdx];
-    final allCompleted = ex.setsState.every((isDone) => isDone);
-
-    if (allCompleted && ex.rpe == null && _shouldShowRpeForExercise(exIdx)) {
-      Future.delayed(const Duration(milliseconds: 300), () {
-        if (mounted) {
-          _showExerciseRpeDialog(context, exIdx, ex);
-        }
-      });
     }
   }
 
@@ -5318,182 +5281,6 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
         );
       }
     }
-  }
-
-  String _getRpeDescription(int rpe) {
-    switch (rpe) {
-      case 1:
-      case 2:
-        return "Muito Leve (Aquecimento)";
-      case 3:
-      case 4:
-        return "Leve (Fácil de completar)";
-      case 5:
-      case 6:
-        return "Moderado (Esforço perceptível)";
-      case 7:
-      case 8:
-        return "Difícil (Série de trabalho pesada)";
-      case 9:
-        return "Muito Difícil (Quase falha, 1 rep na reserva)";
-      case 10:
-        return "Esforço Máximo (Falha total, 0 reps na reserva)";
-      default:
-        return "";
-    }
-  }
-
-  void _showExerciseRpeDialog(
-      BuildContext context, int exIdx, ActiveExercise ex) {
-    double rpeVal = 8.0;
-    final accentColor =
-        ThemeUtils.getColor(widget.provider.currentProfile.colorAccent);
-    final active = widget.provider.state?.activeWorkout;
-    final isCircuit = active?.executionType == RoutineExecutionType.circuit;
-    final exercisesPerCycle = isCircuit && active!.circuitCycles > 0
-        ? active.exercises.length ~/ active.circuitCycles
-        : 1;
-    final currentCycle = isCircuit && exercisesPerCycle > 0
-        ? (exIdx ~/ exercisesPerCycle) + 1
-        : 1;
-
-    showDialog(
-      context: context,
-      barrierDismissible: false, // Force they explicitly save or skip
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          return Dialog(
-            backgroundColor: Colors.transparent,
-            child: GlassCard(
-              useBlur: true,
-              borderColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08),
-              borderRadius: 24,
-              padding: const EdgeInsets.all(20),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      isCircuit
-                          ? "RPE do Ciclo $currentCycle 🔄"
-                          : "RPE do Exercício 💪",
-                      style: TextStyle(
-                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)),
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      isCircuit ? "Rodada completa de exercícios" : ex.name,
-                      style: TextStyle(
-                          color: accentColor,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      isCircuit
-                          ? "Qual foi a intensidade do esforço para este ciclo?"
-                          : "Qual foi a intensidade do esforço para este exercício?",
-                      style:
-                          TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : const Color(0xFF3C3C43)), fontSize: 12),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text("Leve (1)",
-                            style:
-                                TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : const Color(0xFFAEAEB2)), fontSize: 10)),
-                        Text(
-                          "RPE: ${rpeVal.toInt()}/10",
-                          style: TextStyle(
-                              color: accentColor,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14),
-                        ),
-                        Text("Máximo (10)",
-                            style:
-                                TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : const Color(0xFFAEAEB2)), fontSize: 10)),
-                      ],
-                    ),
-                    Slider(
-                      value: rpeVal,
-                      min: 1,
-                      max: 10,
-                      divisions: 9,
-                      activeColor: accentColor,
-                      inactiveColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : const Color(0x0F000000)),
-                      onChanged: (val) {
-                        setDialogState(() {
-                          rpeVal = val;
-                        });
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      child: Text(
-                        _getRpeDescription(rpeVal.toInt()),
-                        key: ValueKey<int>(rpeVal.toInt()),
-                        style: TextStyle(
-                            color: accentColor.withOpacity(0.8),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            fontStyle: FontStyle.italic),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () {
-                            Navigator.pop(dialogCtx);
-                            _scrollToNextExerciseAfterRpe(exIdx);
-                          },
-                          child: Text("Pular",
-                              style: TextStyle(
-                                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : const Color(0xFFAEAEB2)),
-                                  fontWeight: FontWeight.bold)),
-                        ),
-                        const SizedBox(width: 8),
-                        TextButton(
-                          onPressed: () {
-                            if (isCircuit && exercisesPerCycle > 0) {
-                              final cycleStart = (exIdx ~/ exercisesPerCycle) *
-                                  exercisesPerCycle;
-                              for (int i = cycleStart; i <= exIdx; i++) {
-                                widget.provider
-                                    .updateExerciseRpe(i, rpeVal.toInt());
-                              }
-                            } else {
-                              widget.provider
-                                  .updateExerciseRpe(exIdx, rpeVal.toInt());
-                            }
-                            Navigator.pop(dialogCtx);
-                            _scrollToNextExerciseAfterRpe(exIdx);
-                          },
-                          child: Text("Salvar",
-                              style: TextStyle(
-                                  color: accentColor,
-                                  fontWeight: FontWeight.bold)),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
   }
 
   void _finishWorkoutDirectly(BuildContext context) {
