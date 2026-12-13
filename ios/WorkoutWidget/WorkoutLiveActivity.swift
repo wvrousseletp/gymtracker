@@ -196,55 +196,81 @@ struct LockScreenWidgetView: View {
                 let isPrep = context.state.restIsPrep
                 let accent: Color = isOvertime ? .red : (isPrep ? .yellow : .orange)
                 
-                HStack(spacing: 10) {
-                    ZStack {
-                        if isOvertime {
-                            Circle()
-                                .fill(Color.red.opacity(0.18))
-                                .frame(width: 36, height: 36)
-                            Circle()
-                                .stroke(Color.red, lineWidth: 3)
-                                .frame(width: 30, height: 30)
-                            Image(systemName: "timer")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(.red)
-                        } else {
-                            Circle()
-                                .stroke(accent.opacity(0.18), lineWidth: 3)
-                                .frame(width: 36, height: 36)
-                            ProgressView(timerInterval: Date()...endDate, countsDown: true)
-                                .progressViewStyle(.circular)
-                                .tint(accent)
-                                .frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 8) {
+                    // Row 1: Ring + Timer on left, Next set info on right
+                    HStack(alignment: .center, spacing: 10) {
+                        ZStack {
+                            if isOvertime {
+                                Circle()
+                                    .fill(Color.red.opacity(0.18))
+                                    .frame(width: 34, height: 34)
+                                Circle()
+                                    .stroke(Color.red, lineWidth: 2.5)
+                                    .frame(width: 30, height: 30)
+                                Image(systemName: "timer")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(.red)
+                            } else {
+                                Circle()
+                                    .stroke(accent.opacity(0.18), lineWidth: 2.5)
+                                    .frame(width: 34, height: 34)
+                                ProgressView(timerInterval: Date()...endDate, countsDown: true)
+                                    .progressViewStyle(.circular)
+                                    .labelsHidden()
+                                    .tint(accent)
+                                    .frame(width: 28, height: 28)
+                            }
+                        }
+                        
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(isOvertime ? "TEMPO EXCEDIDO" : (isPrep ? "TEMPO DE PREPARO" : "DESCANSO ATIVO"))
+                                .font(.system(size: 9, weight: .black))
+                                .foregroundColor(accent)
+                                .kerning(0.5)
+                                .lineLimit(1)
+                            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                Text(endDate, style: .timer)
+                                    .font(.system(size: 22, weight: .black, design: .rounded))
+                                    .foregroundColor(isOvertime ? .red : .white)
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                Text(isOvertime ? "excedidos" : "restantes")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(isOvertime ? .red.opacity(0.85) : .white.opacity(0.55))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                        }
+                        
+                        Spacer(minLength: 8)
+                        
+                        // Next exercise info
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("PRÓXIMO")
+                                .font(.system(size: 8.5, weight: .black))
+                                .foregroundColor(.white.opacity(0.45))
+                                .kerning(0.4)
+                            Text(context.state.currentSetInfo)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.85))
+                                .multilineTextAlignment(.trailing)
+                                .lineLimit(2)
                         }
                     }
                     
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(isOvertime ? "TEMPO EXCEDIDO" : (isPrep ? "TEMPO DE PREPARO" : "DESCANSO ATIVO"))
-                            .font(.system(size: 8, weight: .black))
-                            .foregroundColor(accent)
-                            .kerning(0.5)
-                        HStack(spacing: 4) {
-                            Text(endDate, style: .timer)
-                                .font(.system(size: 20, weight: .black, design: .rounded))
-                                .foregroundColor(isOvertime ? .red : .white)
-                                .monospacedDigit()
-                            Text(isOvertime ? "excedidos" : "restantes")
-                                .font(.system(size: 10))
-                                .foregroundColor(isOvertime ? .red.opacity(0.8) : .white.opacity(0.5))
-                                .padding(.top, 4)
-                        }
-                    }
-                    
+                    // Row 2: Clean horizontal action pills
                     #if compiler(>=5.9)
                     if #available(iOS 17.0, *) {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 8) {
                             if !isOvertime {
                                 Button(intent: AdjustRestIntent(deltaSeconds: -15)) {
                                     Text("-15s")
-                                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                                        .font(.system(size: 12, weight: .bold, design: .rounded))
                                         .foregroundColor(.white)
-                                        .padding(.horizontal, 7)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                        .padding(.horizontal, 14)
                                         .padding(.vertical, 6)
                                         .background(Color.white.opacity(0.14))
                                         .cornerRadius(10)
@@ -253,9 +279,11 @@ struct LockScreenWidgetView: View {
 
                                 Button(intent: AdjustRestIntent(deltaSeconds: 15)) {
                                     Text("+15s")
-                                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                                        .font(.system(size: 12, weight: .bold, design: .rounded))
                                         .foregroundColor(.white)
-                                        .padding(.horizontal, 7)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                        .padding(.horizontal, 14)
                                         .padding(.vertical, 6)
                                         .background(accent.opacity(0.28))
                                         .cornerRadius(10)
@@ -263,14 +291,19 @@ struct LockScreenWidgetView: View {
                                 .buttonStyle(.plain)
                             }
 
+                            Spacer()
+
                             Button(intent: SkipRestIntent()) {
-                                HStack(spacing: 2) {
+                                HStack(spacing: 5) {
                                     Image(systemName: isOvertime ? "xmark" : "forward.fill")
+                                        .font(.system(size: 10, weight: .bold))
                                     Text(isOvertime ? "Fechar" : "Pular")
+                                        .font(.system(size: 12, weight: .bold))
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                 }
-                                .font(.system(size: 10, weight: .bold))
                                 .foregroundColor(.white)
-                                .padding(.horizontal, 8)
+                                .padding(.horizontal, 14)
                                 .padding(.vertical, 6)
                                 .background(accent.opacity(0.45))
                                 .cornerRadius(10)
@@ -279,48 +312,34 @@ struct LockScreenWidgetView: View {
                         }
                     } else {
                         Link(destination: URL(string: "losmooscles://skipRest")!) {
-                            HStack(spacing: 3) {
+                            HStack(spacing: 4) {
                                 Image(systemName: isOvertime ? "xmark" : "forward.fill")
                                 Text(isOvertime ? "Fechar" : "Pular")
                             }
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(.white)
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .background(accent.opacity(0.35))
-                            .cornerRadius(12)
+                            .cornerRadius(10)
                         }
                     }
                     #else
                     Link(destination: URL(string: "losmooscles://skipRest")!) {
-                        HStack(spacing: 3) {
+                        HStack(spacing: 4) {
                             Image(systemName: isOvertime ? "xmark" : "forward.fill")
                             Text(isOvertime ? "Fechar" : "Pular")
                         }
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(.white)
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(accent.opacity(0.35))
-                        .cornerRadius(12)
+                        .cornerRadius(10)
                     }
                     #endif
-                    
-                    Spacer()
-                    
-                    // Next exercise info
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text("PRÓXIMO")
-                            .font(.system(size: 8, weight: .black))
-                            .foregroundColor(.white.opacity(0.4))
-                        Text(context.state.currentSetInfo)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.8))
-                            .multilineTextAlignment(.trailing)
-                            .lineLimit(2)
-                    }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 2)
             } else {
                 // No rest: show set info and interactive buttons
                 HStack(alignment: .center) {
