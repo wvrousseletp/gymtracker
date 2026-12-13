@@ -4,7 +4,83 @@ import '../models/planner_state.dart';
 import '../models/workout_log.dart';
 import '../models/exercise.dart';
 
+class AnnualStreakTrophy {
+  final int weeks;
+  final String name;
+  final String description;
+  final String icon;
+  final String tier;
+
+  const AnnualStreakTrophy({
+    required this.weeks,
+    required this.name,
+    required this.description,
+    required this.icon,
+    required this.tier,
+  });
+}
+
 class BadgesService {
+  static const List<AnnualStreakTrophy> annualStreakTrophies = [
+    AnnualStreakTrophy(
+      weeks: 4,
+      name: 'Mês de Ferro',
+      description: '4 semanas seguidas batendo a meta no ano.',
+      icon: '🥉',
+      tier: 'bronze',
+    ),
+    AnnualStreakTrophy(
+      weeks: 8,
+      name: 'Ritmo Constante',
+      description: '8 semanas seguidas batendo a meta no ano.',
+      icon: '🥈',
+      tier: 'silver',
+    ),
+    AnnualStreakTrophy(
+      weeks: 12,
+      name: 'Trimestre Imparável',
+      description: '12 semanas seguidas batendo a meta no ano.',
+      icon: '🥇',
+      tier: 'gold',
+    ),
+    AnnualStreakTrophy(
+      weeks: 26,
+      name: 'Meio Ano no Foco',
+      description: '26 semanas seguidas batendo a meta no ano.',
+      icon: '💎',
+      tier: 'platinum',
+    ),
+    AnnualStreakTrophy(
+      weeks: 40,
+      name: 'Temporada Lendária',
+      description: '40 semanas seguidas batendo a meta no ano.',
+      icon: '👑',
+      tier: 'platinum',
+    ),
+    AnnualStreakTrophy(
+      weeks: 52,
+      name: 'Ano Perfeito',
+      description: 'Todas as 52 semanas do ano batendo a meta!',
+      icon: '🏆',
+      tier: 'gold',
+    ),
+  ];
+
+  static AnnualStreakTrophy? nextTrophyForStreak(int bestWeeks) {
+    for (final t in annualStreakTrophies) {
+      if (bestWeeks < t.weeks) return t;
+    }
+    return null;
+  }
+
+  static AnnualStreakTrophy? highestTrophyForStreak(int bestWeeks) {
+    AnnualStreakTrophy? highest;
+    for (final t in annualStreakTrophies) {
+      if (bestWeeks >= t.weeks) highest = t;
+    }
+    return highest;
+  }
+
   static const List<AppBadge> allBadges = [
     AppBadge(
       id: 'first_workout',
@@ -246,6 +322,16 @@ class BadgesService {
 
     if (cardioMinutesThisWeek >= 60) {
       unlock('cardio_master');
+    }
+
+    // 8. Troféus anuais de streak (usando melhor sequência do ano atual)
+    final bestInYear = streak.bestStreakThisYear > streak.consecutiveWeeks
+        ? streak.bestStreakThisYear
+        : streak.consecutiveWeeks;
+    for (final t in annualStreakTrophies) {
+      if (bestInYear >= t.weeks) {
+        unlock('streak_${streak.currentYear}_${t.weeks}w');
+      }
     }
 
     return newlyUnlocked;

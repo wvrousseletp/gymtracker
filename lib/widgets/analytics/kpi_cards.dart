@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../models/workout_log.dart';
+import '../../providers/tracker_provider.dart';
 import '../glass_card.dart';
 
 class KPICards extends StatelessWidget {
@@ -16,8 +18,9 @@ class KPICards extends StatelessWidget {
   Widget build(BuildContext context) {
     if (history.isEmpty) return const SizedBox.shrink();
 
-    // Calculate Streak
-    int streak = _calculateStreak(history);
+    final streak = context.select<TrackerProvider, int>(
+      (p) => p.state?.streak.consecutiveWeeks ?? 0,
+    );
 
     // Calculate Favorite Muscle
     String favMuscle = _calculateFavoriteMuscle(history);
@@ -31,7 +34,7 @@ class KPICards extends StatelessWidget {
         Expanded(
           child: _buildKPICard(
             "Ofensiva",
-            "$streak Dias",
+            "$streak ${streak == 1 ? 'Sem.' : 'Sem.'}",
             Icons.local_fire_department,
             Colors.orangeAccent,
           ),
@@ -56,48 +59,6 @@ class KPICards extends StatelessWidget {
         ),
       ],
     );
-  }
-
-  int _calculateStreak(List<WorkoutLog> logs) {
-    if (logs.isEmpty) return 0;
-    // Sort descending
-    final sorted = List<WorkoutLog>.from(logs)
-      ..sort((a, b) => (DateTime.tryParse(b.date) ?? DateTime(0))
-          .compareTo(DateTime.tryParse(a.date) ?? DateTime(0)));
-
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final yesterday = today.subtract(const Duration(days: 1));
-
-    int streak = 0;
-
-    // Extract unique dates sorted descending
-    final uniqueDates = <DateTime>{};
-    for (var log in sorted) {
-      final dt = DateTime.tryParse(log.date);
-      if (dt != null) {
-        uniqueDates.add(DateTime(dt.year, dt.month, dt.day));
-      }
-    }
-    
-    final sortedUniqueDates = uniqueDates.toList()..sort((a, b) => b.compareTo(a));
-
-    if (sortedUniqueDates.isEmpty) return 0;
-
-    final firstLogDate = sortedUniqueDates.first;
-    // Streak only active if first log is today or yesterday
-    if (firstLogDate.isAtSameMomentAs(today) || firstLogDate.isAtSameMomentAs(yesterday)) {
-      DateTime expectedDate = firstLogDate;
-      for (var dt in sortedUniqueDates) {
-        if (dt.isAtSameMomentAs(expectedDate)) {
-          streak++;
-          expectedDate = expectedDate.subtract(const Duration(days: 1));
-        } else {
-          break;
-        }
-      }
-    }
-    return streak;
   }
 
   String _calculateFavoriteMuscle(List<WorkoutLog> logs) {

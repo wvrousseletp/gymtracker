@@ -7,15 +7,18 @@ import 'diet.dart';
 
 class WorkoutStreak {
   final int currentWeekCount;   // Treinos feitos na semana atual
-  final int consecutiveWeeks;   // Semanas consecutivas com pelo menos 1 treino
+  final int consecutiveWeeks;   // Semanas consecutivas atingindo a meta no ano atual
   final String lastWorkoutDate; // ISO8601
   final List<int> weekdaysTrained; // Dias da semana treinados (1 = Segunda, 7 = Domingo)
   final List<String> completedTodayRoutines; // Rotinas concluídas hoje
   final List<String> completedThisWeekRoutines; // IDs das rotinas concluídas nesta semana (usado para Metas Semanais)
   final int weeklyGoal; // Meta de dias na semana
   final List<int> plannedRestDays; // Dias planejados de descanso (1=Segunda, 7=Domingo)
-  final int availableFreezes; // Congelamentos de ofensiva disponíveis
+  final int availableFreezes; // Congelamentos de ofensiva disponíveis (máximo 1)
   final Map<int, Map<String, dynamic>> weekdaysData; // Dados resumidos dos treinos por dia {weekday: {name, isCardio, tonnage, duration, calories}}
+  final int currentYear; // Ano da temporada atual do streak
+  final int bestStreakThisYear; // Maior sequência de semanas atingida no ano atual
+  final Map<int, int> yearlyBestStreaks; // Melhor sequência por ano {2025: 12, 2026: 6}
 
   WorkoutStreak({
     required this.currentWeekCount,
@@ -26,9 +29,12 @@ class WorkoutStreak {
     this.completedThisWeekRoutines = const [],
     this.weeklyGoal = 4,
     this.plannedRestDays = const [],
-    this.availableFreezes = 1,
+    this.availableFreezes = 0,
     this.weekdaysData = const {},
-  });
+    int? currentYear,
+    this.bestStreakThisYear = 0,
+    this.yearlyBestStreaks = const {},
+  }) : currentYear = currentYear ?? DateTime.now().year;
 
   Map<String, dynamic> toJson() => {
     'currentWeekCount': currentWeekCount,
@@ -41,6 +47,9 @@ class WorkoutStreak {
     'plannedRestDays': plannedRestDays,
     'availableFreezes': availableFreezes,
     'weekdaysData': weekdaysData.map((k, v) => MapEntry(k.toString(), v)),
+    'currentYear': currentYear,
+    'bestStreakThisYear': bestStreakThisYear,
+    'yearlyBestStreaks': yearlyBestStreaks.map((k, v) => MapEntry(k.toString(), v)),
   };
 
   factory WorkoutStreak.fromJson(Map<String, dynamic> json) {
@@ -55,6 +64,19 @@ class WorkoutStreak {
       });
     }
 
+    Map<int, int> parsedYearlyBest = {};
+    if (json['yearlyBestStreaks'] != null) {
+      final data = json['yearlyBestStreaks'] as Map;
+      data.forEach((key, value) {
+        final intKey = int.tryParse(key.toString());
+        if (intKey != null && value is num) {
+          parsedYearlyBest[intKey] = value.toInt();
+        }
+      });
+    }
+
+    final rawFreezes = (json['availableFreezes'] as num?)?.toInt() ?? 0;
+
     return WorkoutStreak(
       currentWeekCount: (json['currentWeekCount'] as num?)?.toInt() ?? 0,
       consecutiveWeeks: (json['consecutiveWeeks'] as num?)?.toInt() ?? 0,
@@ -64,8 +86,11 @@ class WorkoutStreak {
       completedThisWeekRoutines: (json['completedThisWeekRoutines'] as List?)?.map((e) => e.toString()).toList() ?? const [],
       weeklyGoal: (json['weeklyGoal'] as num?)?.toInt() ?? 4,
       plannedRestDays: (json['plannedRestDays'] as List?)?.map((e) => (e as num).toInt()).toList() ?? const [],
-      availableFreezes: (json['availableFreezes'] as num?)?.toInt() ?? 1,
+      availableFreezes: rawFreezes.clamp(0, 1),
       weekdaysData: parsedWeekdaysData,
+      currentYear: (json['currentYear'] as num?)?.toInt() ?? DateTime.now().year,
+      bestStreakThisYear: (json['bestStreakThisYear'] as num?)?.toInt() ?? 0,
+      yearlyBestStreaks: parsedYearlyBest,
     );
   }
 }

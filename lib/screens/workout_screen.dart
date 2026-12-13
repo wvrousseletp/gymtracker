@@ -2294,6 +2294,143 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                     ),
                     const SizedBox(height: 20),
 
+                    // SEÇÃO META SEMANAL & OFENSIVA
+                    Text(
+                      "META SEMANAL & OFENSIVA 🔥",
+                      style: TextStyle(
+                          color: textMuted,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.0),
+                    ),
+                    const SizedBox(height: 8),
+                    Consumer<TrackerProvider>(
+                      builder: (context, tracker, _) {
+                        final streak = tracker.state?.streak;
+                        final int goal = (streak?.weeklyGoal ?? 4).clamp(1, 7);
+                        final List<int> restDays =
+                            List<int>.from(streak?.plannedRestDays ?? const []);
+                        const dayLetters = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+
+                        return Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: subtleBg,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: subtleBorder),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    "Meta de treinos na semana",
+                                    style: TextStyle(
+                                      color: textPrimary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    "$goal ${goal == 1 ? 'dia' : 'dias'}/sem",
+                                    style: TextStyle(
+                                      color: accentColor,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Slider(
+                                value: goal.toDouble(),
+                                min: 1,
+                                max: 7,
+                                divisions: 6,
+                                activeColor: accentColor,
+                                onChanged: (val) {
+                                  HapticFeedback.selectionClick();
+                                  tracker.workoutProvider
+                                      ?.updateWeeklyConsistencySettings(
+                                          val.toInt(), restDays);
+                                },
+                              ),
+                              Text(
+                                "Dias de descanso planejados (Seg–Dom):",
+                                style: TextStyle(
+                                  color: textMuted,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: List.generate(7, (idx) {
+                                  final weekday = idx + 1;
+                                  final isRest = restDays.contains(weekday);
+                                  return GestureDetector(
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      final updated = List<int>.from(restDays);
+                                      if (isRest) {
+                                        updated.remove(weekday);
+                                      } else {
+                                        updated.add(weekday);
+                                      }
+                                      tracker.workoutProvider
+                                          ?.updateWeeklyConsistencySettings(
+                                              goal, updated);
+                                    },
+                                    child: Container(
+                                      width: 32,
+                                      height: 32,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: isRest
+                                            ? accentColor.withOpacity(0.18)
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: isRest
+                                              ? accentColor
+                                              : subtleBorder,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        dayLetters[idx],
+                                        style: TextStyle(
+                                          color: isRest
+                                              ? accentColor
+                                              : textMuted,
+                                          fontSize: 11.5,
+                                          fontWeight: isRest
+                                              ? FontWeight.w900
+                                              : FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                "Zera todo ano • Limite de 1 gelo (❄️) acumulado.",
+                                style: TextStyle(
+                                  color: textMuted,
+                                  fontSize: 10.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 20),
+
                     // SEÇÃO PERFIL DO ATLETA
                     Text(
                       "PERFIL DO ATLETA 👤",

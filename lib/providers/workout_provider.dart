@@ -2636,52 +2636,93 @@ class WorkoutProvider extends ChangeNotifier {
     final List<int> weekdaysTrained = weekdaysTrainedSet.toList()..sort();
     int currentWeekCount = weekdaysTrained.length;
 
-    // Calculando Streak e Freezes retroativamente
+    // Calculando Streak Anual e Freezes retroativamente (zera a cada ano, máximo 1 gelo)
+    final int currentYear = now.year;
     int consecutiveWeeks = 0;
-    int availableFreezes = 1;
+    int availableFreezes = 0;
+    int bestStreakThisYear = 0;
+    final Map<int, int> yearlyBestStreaks = {};
+
+    ({int active, int best, int freezes}) computeYearStreak(
+        int year, List<WorkoutLog> yearLogs) {
+      if (yearLogs.isEmpty) {
+        return (active: 0, best: 0, freezes: 0);
+      }
+
+      // Agrupa dias distintos treinados por semana dentro do ano
+      final Map<String, Set<int>> weekDistinctDays = {};
+      DateTime? oldestWeek;
+      for (final log in yearLogs) {
+        final logDate = parseUtcDate(log.date);
+        final ws = startOfWeek(logDate);
+        if (oldestWeek == null || ws.isBefore(oldestWeek)) {
+          oldestWeek = ws;
+        }
+        final weekKey = '${ws.year}-${ws.month}-${ws.day}';
+        weekDistinctDays
+            .putIfAbsent(weekKey, () => <int>{})
+            .add(logDate.weekday);
+      }
+
+      if (oldestWeek == null) {
+        return (active: 0, best: 0, freezes: 0);
+      }
+
+      final DateTime endWeek = (year == currentYear)
+          ? thisWeekStart
+          : startOfWeek(DateTime(year, 12, 31));
+
+      int active = 0;
+      int best = 0;
+      int freezes = 0;
+
+      DateTime current = oldestWeek;
+      while (!current.isAfter(endWeek)) {
+        final key = '${current.year}-${current.month}-${current.day}';
+        final count = weekDistinctDays[key]?.length ?? 0;
+        final bool isCurrentWeek = (year == currentYear) &&
+            current.year == thisWeekStart.year &&
+            current.month == thisWeekStart.month &&
+            current.day == thisWeekStart.day;
+
+        if (count >= currentWeeklyGoal) {
+          active++;
+          if (active > best) best = active;
+          if (freezes < 1) freezes = 1; // Limite máximo de 1 gelo acumulado
+        } else if (isCurrentWeek) {
+          // Semana atual ainda está em andamento: não penaliza nem quebra
+        } else {
+          // Semana encerrada abaixo da meta
+          if (freezes > 0) {
+            freezes = 0; // Consome o único gelo apenas para proteger (não soma +1)
+          } else {
+            active = 0;
+          }
+        }
+        current = current.add(const Duration(days: 7));
+      }
+
+      return (active: active, best: best, freezes: freezes);
+    }
 
     if (realLogs.isNotEmpty) {
       try {
-        DateTime oldestWeek = startOfWeek(parseUtcDate(realLogs.last.date));
-
-        Map<String, int> weekCounts = {};
+        final Map<int, List<WorkoutLog>> logsByYear = {};
         for (final log in realLogs) {
-          final logDate = parseUtcDate(log.date);
-          final ws = startOfWeek(logDate);
-          final weekKey = '${ws.year}-${ws.month}-${ws.day}';
-          weekCounts[weekKey] = (weekCounts[weekKey] ?? 0) + 1;
+          final dt = parseUtcDate(log.date);
+          logsByYear.putIfAbsent(dt.year, () => []).add(log);
         }
 
-        DateTime current = oldestWeek;
-        while (!current.isAfter(thisWeekStart)) {
-          final key = '${current.year}-${current.month}-${current.day}';
-          final count = weekCounts[key] ?? 0;
-
-          // Don't penalize the CURRENT week if it's 0 so far, because the week isn't over yet!
-          bool isCurrentWeek = current.year == thisWeekStart.year &&
-              current.month == thisWeekStart.month &&
-              current.day == thisWeekStart.day;
-
-          if (count >= currentWeeklyGoal) {
-            // Perfect week! Only award if it's a past week, or if they already hit it this week.
-            availableFreezes++;
-            consecutiveWeeks++;
-          } else if (count > 0) {
-            consecutiveWeeks++;
-          } else {
-            // 0 workouts
-            if (isCurrentWeek) {
-              // week is not over, so we don't break the streak yet, but it's 0 so far.
-            } else {
-              if (availableFreezes > 0) {
-                availableFreezes--;
-                consecutiveWeeks++;
-              } else {
-                consecutiveWeeks = 0; // Streak broken
-              }
-            }
+        for (final entry in logsByYear.entries) {
+          final res = computeYearStreak(entry.key, entry.value);
+          if (res.best > 0) {
+            yearlyBestStreaks[entry.key] = res.best;
           }
-          current = current.add(const Duration(days: 7));
+          if (entry.key == currentYear) {
+            consecutiveWeeks = res.active;
+            bestStreakThisYear = res.best;
+            availableFreezes = res.freezes;
+          }
         }
       } catch (_) {}
     }
@@ -2729,6 +2770,9 @@ class WorkoutProvider extends ChangeNotifier {
       plannedRestDays: currentPlannedRestDays,
       availableFreezes: availableFreezes,
       weekdaysData: weekdaysData,
+      currentYear: currentYear,
+      bestStreakThisYear: bestStreakThisYear,
+      yearlyBestStreaks: yearlyBestStreaks,
     );
 
     WatchService.instance.sendStreak(streak);

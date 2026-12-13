@@ -30,16 +30,31 @@ class BadgesScreen extends StatelessWidget {
     final unlockedIds = state.unlockedBadgeIds;
     final unlocked = BadgesService.getUnlockedBadges(unlockedIds);
     final locked = BadgesService.getLockedBadges(unlockedIds);
+    final streak = state.streak;
+    final currentYear = streak.currentYear;
+    final bestThisYear = streak.bestStreakThisYear > streak.consecutiveWeeks
+        ? streak.bestStreakThisYear
+        : streak.consecutiveWeeks;
+    final nextTrophy = BadgesService.nextTrophyForStreak(bestThisYear);
+    final pastYears = streak.yearlyBestStreaks.entries
+        .where((e) => e.key < currentYear && e.value > 0)
+        .toList()
+      ..sort((a, b) => b.key.compareTo(a.key));
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark ? const Color(0xFF121212) : const Color(0xFFF2F2F7);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF1C1C1E);
+    final textMuted = isDark ? Colors.white70 : const Color(0xFF6E6E73);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: bgColor,
       appBar: AppBar(
         title: const Text("Conquistas"),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        foregroundColor: Colors.white,
+        foregroundColor: textPrimary,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)), size: 20),
+          icon: Icon(Icons.arrow_back_ios_new_rounded, color: textPrimary, size: 20),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -53,7 +68,7 @@ class BadgesScreen extends StatelessWidget {
             GlassCard(
               useBlur: true,
               borderRadius: 24,
-              borderColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.05),
+              borderColor: (isDark ? Colors.white : Colors.black).withOpacity(0.06),
               padding: const EdgeInsets.all(24),
               child: Row(
                 children: [
@@ -66,7 +81,7 @@ class BadgesScreen extends StatelessWidget {
                         child: CircularProgressIndicator(
                           value: unlocked.length / BadgesService.allBadges.length,
                           strokeWidth: 8,
-                          backgroundColor: Colors.white.withOpacity(0.1),
+                          backgroundColor: (isDark ? Colors.white : Colors.black).withOpacity(0.1),
                           color: accentColor,
                           strokeCap: StrokeCap.round,
                         ),
@@ -76,7 +91,7 @@ class BadgesScreen extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
-                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)),
+                          color: textPrimary,
                         ),
                       )
                     ],
@@ -91,7 +106,7 @@ class BadgesScreen extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)),
+                            color: textPrimary,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -99,7 +114,7 @@ class BadgesScreen extends StatelessWidget {
                           "Continue treinando para desbloquear todas as medalhas!",
                           style: TextStyle(
                             fontSize: 14,
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : const Color(0xFF3C3C43)),
+                            color: textMuted,
                           ),
                         ),
                       ],
@@ -108,7 +123,175 @@ class BadgesScreen extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
+
+            // Annual Streak Trophies Section
+            Text(
+              "Troféus de Streak • Temporada $currentYear",
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            GlassCard(
+              useBlur: true,
+              borderRadius: 20,
+              borderColor: accentColor.withOpacity(0.25),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text("🔥", style: TextStyle(fontSize: 20)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              "Streak atual: ${streak.consecutiveWeeks} sem.  •  Recorde $currentYear: $bestThisYear sem.",
+                              style: TextStyle(
+                                color: textPrimary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              nextTrophy != null
+                                  ? "Próximo troféu: ${nextTrophy.name} ($bestThisYear/${nextTrophy.weeks} semanas)"
+                                  : "Todos os troféus de $currentYear conquistados!",
+                              style: TextStyle(
+                                color: accentColor,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (nextTrophy != null) ...[
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: (bestThisYear / nextTrophy.weeks).clamp(0.0, 1.0),
+                        minHeight: 7,
+                        backgroundColor: (isDark ? Colors.white : Colors.black).withOpacity(0.08),
+                        valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
+                      childAspectRatio: 0.92,
+                    ),
+                    itemCount: BadgesService.annualStreakTrophies.length,
+                    itemBuilder: (context, idx) {
+                      final trophy = BadgesService.annualStreakTrophies[idx];
+                      final isUnlocked = bestThisYear >= trophy.weeks;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: isUnlocked
+                              ? accentColor.withOpacity(isDark ? 0.16 : 0.12)
+                              : (isDark ? Colors.white : Colors.black).withOpacity(0.04),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isUnlocked
+                                ? accentColor.withOpacity(0.55)
+                                : (isDark ? Colors.white : Colors.black).withOpacity(0.08),
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Opacity(
+                              opacity: isUnlocked ? 1.0 : 0.35,
+                              child: Text(trophy.icon, style: const TextStyle(fontSize: 24)),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              trophy.name,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isUnlocked ? textPrimary : textMuted,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                height: 1.15,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              isUnlocked
+                                  ? "${trophy.weeks} sem. ✓"
+                                  : "$bestThisYear/${trophy.weeks} sem.",
+                              style: TextStyle(
+                                color: isUnlocked ? accentColor : textMuted,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  if (pastYears.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      "TEMPORADAS ANTERIORES",
+                      style: TextStyle(
+                        color: textMuted,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: pastYears.map((entry) {
+                        final highest = BadgesService.highestTrophyForStreak(entry.value);
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: (isDark ? Colors.white : Colors.black).withOpacity(0.05),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: (isDark ? Colors.white : Colors.black).withOpacity(0.08),
+                            ),
+                          ),
+                          child: Text(
+                            "${highest?.icon ?? '🔥'} ${entry.key}: ${entry.value} sem.${highest != null ? ' (${highest.name})' : ''}",
+                            style: TextStyle(
+                              color: textPrimary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 28),
 
             // Unlocked Badges
             if (unlocked.isNotEmpty) ...[
