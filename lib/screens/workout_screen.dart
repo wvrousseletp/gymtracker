@@ -29,6 +29,8 @@ import 'exercise_hub_screen.dart';
 import '../widgets/premium_cardio_view.dart';
 import 'notification_settings_dialog.dart';
 import 'app_tutorial_screen.dart';
+import 'badges_screen.dart';
+import '../services/badges_service.dart';
 
 class WorkoutScreen extends StatefulWidget {
   const WorkoutScreen({super.key});
@@ -38,13 +40,54 @@ class WorkoutScreen extends StatefulWidget {
 }
 
 class _WorkoutScreenState extends State<WorkoutScreen> {
+  static const List<String> _defaultHomeSections = [
+    'week_strip',
+    'today_workout',
+    'quick_actions',
+    'monthly_challenges',
+    'quick_routines',
+  ];
+  static const String _homeOrderPrefsKey = 'home_section_order_v1';
+  static const String _homeHiddenPrefsKey = 'home_hidden_sections_v1';
+
   String _quickRoutineFilter = 'Todos';
   String? _weeklyReportDismissedWeek;
+  List<String> _homeSectionOrder = List<String>.from(_defaultHomeSections);
+  Set<String> _hiddenHomeSections = {};
 
   @override
   void initState() {
     super.initState();
     _loadWeeklyReportDismissal();
+    _loadHomeLayoutPrefs();
+  }
+
+  Future<void> _loadHomeLayoutPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedOrder = prefs.getStringList(_homeOrderPrefsKey);
+    final savedHidden = prefs.getStringList(_homeHiddenPrefsKey);
+    if (!mounted) return;
+    setState(() {
+      if (savedOrder != null && savedOrder.isNotEmpty) {
+        final merged = <String>[
+          for (final id in savedOrder)
+            if (_defaultHomeSections.contains(id)) id,
+          for (final id in _defaultHomeSections)
+            if (!savedOrder.contains(id)) id,
+        ];
+        _homeSectionOrder = merged;
+      }
+      if (savedHidden != null) {
+        _hiddenHomeSections = savedHidden.toSet();
+      }
+    });
+  }
+
+  Future<void> _saveHomeLayoutPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_homeOrderPrefsKey, _homeSectionOrder);
+    await prefs.setStringList(
+        _homeHiddenPrefsKey, _hiddenHomeSections.toList());
   }
 
   Future<void> _loadWeeklyReportDismissal() async {
@@ -593,88 +636,640 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       List<MonthlyChallenge> challenges, Color accentColor) {
     final monthName = _monthNames[DateTime.now().month - 1];
     final completed = challenges.where((c) => c.isCompleted).length;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = isDark ? Colors.white : const Color(0xFF1C1C1E);
+    final mutedColor = isDark ? Colors.white54 : const Color(0xFF6E6E73);
+    final greenColor = isDark ? Colors.greenAccent : const Color(0xFF1E8E3E);
+
+    IconData iconForChallenge(MonthlyChallenge c) {
+      final t = c.title.toLowerCase();
+      if (t.contains('volume') || t.contains('carga')) {
+        return Icons.monitor_weight_outlined;
+      }
+      if (t.contains('tempo') || t.contains('min')) {
+        return Icons.timer_outlined;
+      }
+      return Icons.fitness_center_rounded;
+    }
+
+    String shortTitleForChallenge(MonthlyChallenge c) {
+      final t = c.title.toLowerCase();
+      if (t.contains('volume') || t.contains('carga')) return "Volume";
+      if (t.contains('tempo') || t.contains('min')) return "Tempo";
+      return "Treinos";
+    }
+
+    String compactCurrent(MonthlyChallenge c) =>
+        c.currentLabel.replaceAll(' treinos', '').replaceAll(' treino', '').trim();
+
+    String compactTarget(MonthlyChallenge c) =>
+        c.targetLabel.replaceAll(' treinos', '').replaceAll(' treino', '').trim();
 
     return GlassCard(
-      padding: const EdgeInsets.all(14),
-      borderColor: accentColor.withOpacity(0.25),
+      padding: const EdgeInsets.all(12),
+      borderColor: accentColor.withOpacity(0.22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.emoji_events_outlined, color: accentColor, size: 18),
-              const SizedBox(width: 8),
+              Icon(Icons.emoji_events_outlined, color: accentColor, size: 16),
+              const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   "Desafios de $monthName",
                   style: TextStyle(
-                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)),
-                    fontSize: 13,
+                    color: textPrimary,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
-              Text(
-                "$completed/${challenges.length}",
-                style: TextStyle(
-                  color: completed == challenges.length
-                      ? (Theme.of(context).brightness == Brightness.dark ? Colors.greenAccent : const Color(0xFF1E8E3E))
-                      : (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : const Color(0xFF8E8E93)),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: (completed == challenges.length
+                          ? greenColor
+                          : accentColor)
+                      .withOpacity(0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  "$completed/${challenges.length}",
+                  style: TextStyle(
+                    color: completed == challenges.length
+                        ? greenColor
+                        : accentColor,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          ...challenges.map((c) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(c.icon, style: const TextStyle(fontSize: 12)),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            c.title,
-                            style: TextStyle(
-                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : const Color(0xFF3C3C43)),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
+          Row(
+            children: challenges.asMap().entries.map((entry) {
+              final idx = entry.key;
+              final c = entry.value;
+              final color = c.isCompleted ? greenColor : accentColor;
+              return Expanded(
+                child: Container(
+                  margin: EdgeInsets.only(
+                      right: idx < challenges.length - 1 ? 8 : 0),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: (isDark ? Colors.white : Colors.black)
+                        .withOpacity(0.04),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: c.isCompleted
+                          ? greenColor.withOpacity(0.35)
+                          : (isDark ? Colors.white : Colors.black)
+                              .withOpacity(0.06),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(iconForChallenge(c), size: 13, color: color),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              shortTitleForChallenge(c),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: mutedColor,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
-                        ),
-                        Text(
-                          "${c.currentLabel} / ${c.targetLabel}",
-                          style: TextStyle(
-                            color: c.isCompleted
-                                ? (Theme.of(context).brightness == Brightness.dark ? Colors.greenAccent : const Color(0xFF1E8E3E))
-                                : (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : const Color(0xFF8E8E93)),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: c.progress,
-                        minHeight: 6,
-                        backgroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08),
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          c.isCompleted ? (Theme.of(context).brightness == Brightness.dark ? Colors.greenAccent : const Color(0xFF1E8E3E)) : accentColor,
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        "${compactCurrent(c)}/${compactTarget(c)}",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: textPrimary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 5),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: c.progress,
+                          minHeight: 4,
+                          backgroundColor: (isDark ? Colors.white : Colors.black)
+                              .withOpacity(0.08),
+                          valueColor: AlwaysStoppedAnimation<Color>(color),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              )),
+              );
+            }).toList(),
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _buildWeekStripModule(WorkoutProvider provider, Color accentColor) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = isDark ? Colors.white : const Color(0xFF1C1C1E);
+    final mutedColor = isDark ? Colors.white54 : const Color(0xFF6E6E73);
+    final streak = provider.streak;
+    final goal = streak.weeklyGoal > 0 ? streak.weeklyGoal : 1;
+    final goalMet = streak.currentWeekCount >= goal;
+    final greenColor = isDark ? Colors.greenAccent : const Color(0xFF1E8E3E);
+    final statusColor = goalMet ? Colors.amber : greenColor;
+    final todayWeekday = DateTime.now().weekday;
+    const dayLetters = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+    final bestThisYear = streak.bestStreakThisYear > streak.consecutiveWeeks
+        ? streak.bestStreakThisYear
+        : streak.consecutiveWeeks;
+    final nextTrophy = BadgesService.nextTrophyForStreak(bestThisYear);
+
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+              builder: (_) => BadgesScreen(accentColor: accentColor)),
+        );
+      },
+      child: GlassCard(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        borderColor: goalMet
+            ? Colors.amber.withOpacity(0.35)
+            : accentColor.withOpacity(0.2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  "Sua Semana (${streak.currentWeekCount}/$goal dias)",
+                  style: TextStyle(
+                    color: textPrimary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.blueAccent.withOpacity(
+                        streak.availableFreezes > 0 ? 0.16 : 0.06),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.ac_unit,
+                        size: 11,
+                        color: streak.availableFreezes > 0
+                            ? Colors.blueAccent
+                            : mutedColor,
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        "${streak.availableFreezes}/1",
+                        style: TextStyle(
+                          color: streak.availableFreezes > 0
+                              ? Colors.blueAccent
+                              : mutedColor,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  nextTrophy != null
+                      ? "${nextTrophy.icon} $bestThisYear/${nextTrophy.weeks} sem."
+                      : "🏆 ${streak.currentYear}",
+                  style: TextStyle(
+                    color: accentColor,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(Icons.chevron_right_rounded, size: 15, color: mutedColor),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: List.generate(7, (idx) {
+                final weekday = idx + 1;
+                final isToday = weekday == todayWeekday;
+                final filled = streak.weekdaysTrained.contains(weekday);
+                final isRest = streak.plannedRestDays.contains(weekday);
+                return Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: filled
+                        ? statusColor.withOpacity(isDark ? 0.24 : 0.15)
+                        : (isDark ? Colors.white : Colors.black)
+                            .withOpacity(0.04),
+                    border: Border.all(
+                      color: isToday
+                          ? textPrimary.withOpacity(0.65)
+                          : (filled
+                              ? statusColor.withOpacity(0.8)
+                              : (isDark ? Colors.white : Colors.black)
+                                  .withOpacity(0.08)),
+                      width: isToday ? 1.8 : 1.1,
+                    ),
+                  ),
+                  child: (!filled && isRest)
+                      ? Icon(Icons.battery_charging_full_rounded,
+                          size: 14, color: mutedColor)
+                      : Text(
+                          dayLetters[idx],
+                          style: TextStyle(
+                            color: filled
+                                ? (isDark ? Colors.white : statusColor)
+                                : (isToday ? textPrimary : mutedColor),
+                            fontSize: 11,
+                            fontWeight: (filled || isToday)
+                                ? FontWeight.w900
+                                : FontWeight.w600,
+                          ),
+                        ),
+                );
+              }),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickActionsModule(
+      BuildContext context, WorkoutProvider provider, Color accentColor) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = isDark ? Colors.white : const Color(0xFF1C1C1E);
+    final lastRealLog =
+        provider.history.where((l) => !l.isRestDayLog).firstOrNull;
+    final Routine? lastRoutine = lastRealLog != null
+        ? provider.routines
+            .where((r) =>
+                r.name.trim().toLowerCase() ==
+                lastRealLog.name.trim().toLowerCase())
+            .firstOrNull
+        : null;
+
+    Widget actionPill({
+      required IconData icon,
+      required String label,
+      required VoidCallback onTap,
+      bool highlight = false,
+    }) {
+      return Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+            decoration: BoxDecoration(
+              color: highlight
+                  ? accentColor.withOpacity(isDark ? 0.16 : 0.12)
+                  : (isDark ? const Color(0xFF1C1C1E) : Colors.white),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: highlight
+                    ? accentColor.withOpacity(0.38)
+                    : (isDark ? Colors.white : Colors.black).withOpacity(0.07),
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon,
+                    size: 18, color: highlight ? accentColor : textPrimary),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: highlight ? accentColor : textPrimary,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        actionPill(
+          icon: Icons.add_circle_outline_rounded,
+          label: "Treino Livre",
+          highlight: true,
+          onTap: () {
+            final emptyRoutine = Routine(
+              id: "free-${const Uuid().v4()}",
+              name: "Treino Livre",
+              defaultRest: 60,
+              exercises: [],
+            );
+            WorkoutStarter.startWithCountdown(
+              context,
+              provider,
+              emptyRoutine,
+              WorkoutRecovery(
+                  sleepOk: SleepQuality.okay, pain: [], warmUpDone: false),
+              false,
+            );
+          },
+        ),
+        const SizedBox(width: 8),
+        if (lastRoutine != null) ...[
+          actionPill(
+            icon: Icons.replay_rounded,
+            label: "Repetir",
+            onTap: () {
+              WorkoutStarter.startWithCountdown(
+                context,
+                provider,
+                lastRoutine,
+                WorkoutRecovery(
+                    sleepOk: SleepQuality.okay, pain: [], warmUpDone: false),
+                false,
+              );
+            },
+          ),
+          const SizedBox(width: 8),
+        ],
+        actionPill(
+          icon: Icons.calculate_outlined,
+          label: "Anilhas",
+          onTap: () {
+            showDialog(
+              context: context,
+              builder: (_) => PlateCalculatorDialog(accentColor: accentColor),
+            );
+          },
+        ),
+        const SizedBox(width: 8),
+        actionPill(
+          icon: Icons.emoji_events_outlined,
+          label: "Troféus",
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => BadgesScreen(accentColor: accentColor)),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  void _showCustomizeHomeSheet(BuildContext context, Color accentColor) {
+    const labels = <String, ({String title, String subtitle, IconData icon})>{
+      'week_strip': (
+        title: 'Resumo Semanal',
+        subtitle: 'Dias treinados Seg–Dom, gelo e próximo troféu',
+        icon: Icons.calendar_view_week_rounded,
+      ),
+      'today_workout': (
+        title: 'Treino de Hoje',
+        subtitle: 'Treino planejado ou próximo da sequência',
+        icon: Icons.fitness_center_rounded,
+      ),
+      'quick_actions': (
+        title: 'Atalhos Rápidos',
+        subtitle: 'Treino Livre, Repetir último, Anilhas e Troféus',
+        icon: Icons.bolt_rounded,
+      ),
+      'monthly_challenges': (
+        title: 'Desafios do Mês',
+        subtitle: 'Metas compactas de treinos, volume e tempo',
+        icon: Icons.emoji_events_outlined,
+      ),
+      'quick_routines': (
+        title: 'Treino Rápido',
+        subtitle: 'Filtros por categoria e carrossel de modelos',
+        icon: Icons.flash_on_rounded,
+      ),
+    };
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+            final textPrimary =
+                isDark ? Colors.white : const Color(0xFF1C1C1E);
+            final muted = isDark ? Colors.white54 : const Color(0xFF6E6E73);
+
+            return Container(
+              margin: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color:
+                      (isDark ? Colors.white : Colors.black).withOpacity(0.08),
+                ),
+              ),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.dashboard_customize_outlined,
+                              color: accentColor, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              "Personalizar Página Inicial",
+                              style: TextStyle(
+                                color: textPrimary,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                _homeSectionOrder =
+                                    List<String>.from(_defaultHomeSections);
+                                _hiddenHomeSections = {};
+                              });
+                              _saveHomeLayoutPrefs();
+                              setSheetState(() {});
+                            },
+                            child: Text(
+                              "Padrão",
+                              style: TextStyle(
+                                color: accentColor,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        "Arraste para reordenar ou oculte blocos que não usa.",
+                        style: TextStyle(color: muted, fontSize: 12),
+                      ),
+                      const SizedBox(height: 12),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: MediaQuery.of(ctx).size.height * 0.48,
+                        ),
+                        child: ReorderableListView.builder(
+                          shrinkWrap: true,
+                          buildDefaultDragHandles: false,
+                          itemCount: _homeSectionOrder.length,
+                          onReorder: (oldIndex, newIndex) {
+                            HapticFeedback.selectionClick();
+                            setState(() {
+                              if (newIndex > oldIndex) newIndex -= 1;
+                              final item =
+                                  _homeSectionOrder.removeAt(oldIndex);
+                              _homeSectionOrder.insert(newIndex, item);
+                            });
+                            _saveHomeLayoutPrefs();
+                            setSheetState(() {});
+                          },
+                          itemBuilder: (_, idx) {
+                            final id = _homeSectionOrder[idx];
+                            final meta = labels[id]!;
+                            final isVisible =
+                                !_hiddenHomeSections.contains(id);
+                            return Container(
+                              key: ValueKey("home_sec_$id"),
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: (isDark ? Colors.white : Colors.black)
+                                    .withOpacity(0.04),
+                                borderRadius: BorderRadius.circular(13),
+                                border: Border.all(
+                                  color:
+                                      (isDark ? Colors.white : Colors.black)
+                                          .withOpacity(0.07),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  ReorderableDragStartListener(
+                                    index: idx,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(
+                                          right: 8, left: 2),
+                                      child: Icon(
+                                        Icons.drag_indicator_rounded,
+                                        color: muted.withOpacity(0.7),
+                                        size: 18,
+                                      ),
+                                    ),
+                                  ),
+                                  Icon(meta.icon,
+                                      size: 18,
+                                      color:
+                                          isVisible ? accentColor : muted),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          meta.title,
+                                          style: TextStyle(
+                                            color: isVisible
+                                                ? textPrimary
+                                                : muted,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        Text(
+                                          meta.subtitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                              color: muted, fontSize: 10.5),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Switch.adaptive(
+                                    value: isVisible,
+                                    activeColor: accentColor,
+                                    onChanged: (val) {
+                                      HapticFeedback.selectionClick();
+                                      setState(() {
+                                        if (val) {
+                                          _hiddenHomeSections.remove(id);
+                                        } else {
+                                          _hiddenHomeSections.add(id);
+                                        }
+                                      });
+                                      _saveHomeLayoutPrefs();
+                                      setSheetState(() {});
+                                    },
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -912,7 +1507,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           children: [
             // 1. Cabeçalho Unificado e Perfeitamente Adaptado
             Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 16),
+              padding: const EdgeInsets.only(top: 8, bottom: 14),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.center,
@@ -923,17 +1518,21 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          "${_getGreeting()}, ${(trackerProvider.currentProfile.name.isNotEmpty ? trackerProvider.currentProfile.name : 'ATLETA').toUpperCase()} 👋",
+                          "${_getGreeting()}, ${(trackerProvider.currentProfile.name.isNotEmpty ? trackerProvider.currentProfile.name.split(' ').first : 'ATLETA').toUpperCase()} 👋",
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: accentColor,
-                            fontSize: 10,
+                            fontSize: 10.5,
                             fontWeight: FontWeight.w900,
-                            letterSpacing: 1.0,
+                            letterSpacing: 0.9,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           todayLabel.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: context.textPrimary,
                             fontSize: 18,
@@ -944,35 +1543,62 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                     ),
                   ),
 
-                  // Ações: Streak, Dicas e Configurações (tudo alinhado fluidamente)
+                  // Ações: Streak, Personalizar, Dicas e Configurações
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Badge de Ofensiva / Streak
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: accentColor.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: accentColor.withOpacity(0.3)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text("🔥", style: TextStyle(fontSize: 12)),
-                            const SizedBox(width: 4),
-                            Text(
-                              "${provider.streak.consecutiveWeeks} sem",
-                              style: TextStyle(
-                                color: accentColor,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                              ),
+                      // Badge de Ofensiva / Streak clicável -> Troféus
+                      GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  BadgesScreen(accentColor: accentColor),
                             ),
-                          ],
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 9, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: accentColor.withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                                color: accentColor.withOpacity(0.3)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text("🔥", style: TextStyle(fontSize: 12)),
+                              const SizedBox(width: 4),
+                              Text(
+                                "${provider.streak.consecutiveWeeks} sem",
+                                style: TextStyle(
+                                  color: accentColor,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                       const SizedBox(width: 4),
+
+                      // Personalizar Página Inicial
+                      IconButton(
+                        tooltip: "Personalizar Página Inicial",
+                        icon: Icon(Icons.dashboard_customize_outlined,
+                            color: context.textSecondary, size: 19),
+                        padding: const EdgeInsets.all(6),
+                        constraints: const BoxConstraints(),
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          _showCustomizeHomeSheet(context, accentColor);
+                        },
+                      ),
 
                       // Botão de Dicas (?)
                       IconButton(
@@ -1011,7 +1637,6 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                           );
                         },
                       ),
-                      const SizedBox(width: 4),
 
                       // Configurações (⚙️)
                       IconButton(
@@ -1118,8 +1743,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               );
             }),
 
-            const SizedBox(height: 16),
-            Builder(builder: (context) {
+            const SizedBox(height: 4),
+            ...(() {
+              final Widget todayWorkoutWidget = Builder(builder: (context) {
               final isContinuousMode = provider.settings.organizationMode == OrganizationMode.continuousList;
               final todayStr = DateTime.now().toLocal().toString().substring(0, 10);
               final todayCompletedLogs = provider.history.where((log) {
@@ -1252,10 +1878,10 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
                       return Container(
                         width: double.infinity,
-                        padding: const EdgeInsets.all(20),
+                        padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
                           color: isDark ? null : Colors.white,
-                          borderRadius: BorderRadius.circular(24),
+                          borderRadius: BorderRadius.circular(20),
                           gradient: isDark
                               ? LinearGradient(colors: [Colors.green.withOpacity(0.22), Colors.green.withOpacity(0.06)])
                               : null,
@@ -1267,9 +1893,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                             BoxShadow(
                               color: isDark
                                   ? Colors.green.withOpacity(0.15)
-                                  : Colors.black.withOpacity(0.06),
-                              blurRadius: isDark ? 20 : 18,
-                              offset: Offset(0, isDark ? 8 : 6),
+                                  : Colors.black.withOpacity(0.05),
+                              blurRadius: isDark ? 18 : 14,
+                              offset: Offset(0, isDark ? 6 : 4),
                             ),
                           ],
                         ),
@@ -1279,12 +1905,12 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                             Row(
                               children: [
                                 Container(
-                                  padding: const EdgeInsets.all(10),
+                                  padding: const EdgeInsets.all(9),
                                   decoration: BoxDecoration(
                                     color: greenColor.withOpacity(0.14),
-                                    borderRadius: BorderRadius.circular(14),
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
-                                  child: Icon(Icons.check_circle_rounded, color: greenColor, size: 24),
+                                  child: Icon(Icons.check_circle_rounded, color: greenColor, size: 22),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -1295,16 +1921,18 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                         "Treino de hoje concluído!",
                                         style: TextStyle(
                                           color: greenColor,
-                                          fontSize: 12,
+                                          fontSize: 11.5,
                                           fontWeight: FontWeight.w800,
                                         ),
                                       ),
-                                      const SizedBox(height: 2),
+                                      const SizedBox(height: 1),
                                       Text(
                                         doneLog.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           color: isDark ? Colors.white : const Color(0xFF1C1C1E),
-                                          fontSize: 20,
+                                          fontSize: 18,
                                           fontWeight: FontWeight.w900,
                                           letterSpacing: -0.3,
                                         ),
@@ -1315,33 +1943,6 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                               ],
                             ),
                             if (nextRoutine != null) ...[
-                              const SizedBox(height: 14),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: (isDark ? Colors.white : Colors.black).withOpacity(0.05),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.schedule_rounded, size: 16, color: context.textSecondary),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        "Próximo na sequência: ${nextRoutine.name}",
-                                        style: TextStyle(
-                                          color: context.textSecondary,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
                               const SizedBox(height: 12),
                               SizedBox(
                                 width: double.infinity,
@@ -1355,19 +1956,22 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                       WorkoutStarter.startWithCountdown(context, provider, nextRoutine, WorkoutRecovery(sleepOk: SleepQuality.okay, pain: [], warmUpDone: false), false);
                                     }
                                   },
-                                  icon: Icon(Icons.play_arrow_rounded, size: 18, color: context.textSecondary),
+                                  icon: Icon(Icons.play_arrow_rounded, size: 18, color: accentColor),
                                   label: Text(
-                                    "Fazer ${nextRoutine.name} agora mesmo",
+                                    "Próximo: ${nextRoutine.name}",
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: context.textSecondary,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
+                                      color: isDark ? Colors.white : const Color(0xFF1C1C1E),
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
                                     ),
                                   ),
                                   style: OutlinedButton.styleFrom(
-                                    side: BorderSide(color: (isDark ? Colors.white : const Color(0xFF1C1C1E)).withOpacity(0.18)),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
+                                    side: BorderSide(color: accentColor.withOpacity(0.4)),
+                                    backgroundColor: accentColor.withOpacity(0.08),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
                                   ),
                                 ),
                               ),
@@ -1568,157 +2172,347 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               ),
                 ],
               );
-            }),
+            });
 
-            // 3b. Engajamento: desafios do mês + resumo da semana
-            ..._buildEngagementCards(provider, accentColor),
-
-            const SizedBox(height: 24),
-            
-            // 4. Quick Filters
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  "Treino Rápido",
-                  style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : const Color(0xFF3C3C43)), fontSize: 13, fontWeight: FontWeight.w700),
-                ),
-                TextButton.icon(
-                  onPressed: () {
-                    // Treino Livre Vazio
-                    final emptyRoutine = Routine(
-                      id: "free-${const Uuid().v4()}",
-                      name: "Treino Livre",
-                      defaultRest: 60,
-                      exercises: [],
-                    );
-                    WorkoutStarter.startWithCountdown(context, provider, emptyRoutine, WorkoutRecovery(sleepOk: SleepQuality.okay, pain: [], warmUpDone: false), false);
-                  },
-                  icon: Icon(Icons.add, color: context.textPrimary, size: 16),
-                  label: Text("Treino Livre", style: TextStyle(color: context.textPrimary, fontWeight: FontWeight.bold, fontSize: 12)),
-                  style: TextButton.styleFrom(backgroundColor: context.subtleBg, padding: const EdgeInsets.symmetric(horizontal: 12)),
-                )
-              ],
-            ),
-            const SizedBox(height: 12),
-            
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
+              final Widget quickRoutinesWidget = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildPremiumFilterChip('Todos', Icons.grid_view, accentColor),
-                  const SizedBox(width: 8),
-                  _buildPremiumFilterChip('Superiores', Icons.fitness_center, accentColor),
-                  const SizedBox(width: 8),
-                  _buildPremiumFilterChip('Inferiores', Icons.directions_run, accentColor),
-                  const SizedBox(width: 8),
-                  _buildPremiumFilterChip('Cardio', Icons.favorite, accentColor),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // 5. Horizontal Carousel
-            if (provider.routines.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.04),
-                  borderRadius: BorderRadius.circular(16)
-                ),
-                child: Center(
-                  child: Text("Nenhuma rotina cadastrada.", style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : const Color(0xFF8E8E93)))),
-                ),
-              )
-            else
-              Builder(builder: (context) {
-                final filtered = provider.routines.where((r) {
-                  if (_quickRoutineFilter == 'Todos') return true;
-                  final tags = provider.getRoutineMuscleTags(r).map((t) => t.toLowerCase()).toList();
-                  if (_quickRoutineFilter == 'Superiores') {
-                    return tags.any((t) => t.contains('peito') || t.contains('costas') || t.contains('ombro') || t.contains('bíceps') || t.contains('tríceps'));
-                  } else if (_quickRoutineFilter == 'Inferiores') {
-                    return tags.any((t) => t.contains('perna') || t.contains('quad') || t.contains('panturrilha') || t.contains('glút'));
-                  } else if (_quickRoutineFilter == 'Cardio') {
-                    return r.exercises.any((e) => e.isCardio);
-                  }
-                  return true;
-                }).toList();
-
-                if (filtered.isEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text("Nenhuma rotina nesta categoria.", style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : const Color(0xFF8E8E93)))),
-                  );
-                }
-
-                return SizedBox(
-                  height: 160,
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    itemCount: filtered.length,
-                    itemBuilder: (context, index) {
-                      final routine = filtered[index];
-                      final tags = provider.getRoutineMuscleTags(routine);
-                      return GestureDetector(
-                        onTap: () {
-                          if (provider.activeWorkout != null) {
-                            _promptPostponeOrCreateWorkout(context, provider, () {
-                              WorkoutStarter.startWithCountdown(context, provider, routine, WorkoutRecovery(sleepOk: SleepQuality.okay, pain: [], warmUpDone: false), false);
-                            });
-                          } else {
-                            WorkoutStarter.startWithCountdown(context, provider, routine, WorkoutRecovery(sleepOk: SleepQuality.okay, pain: [], warmUpDone: false), false);
-                          }
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        "Treino Rápido",
+                        style: TextStyle(
+                            color: (Theme.of(context).brightness ==
+                                    Brightness.dark
+                                ? Colors.white70
+                                : const Color(0xFF3C3C43)),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700),
+                      ),
+                      TextButton.icon(
+                        onPressed: () {
+                          final emptyRoutine = Routine(
+                            id: "free-${const Uuid().v4()}",
+                            name: "Treino Livre",
+                            defaultRest: 60,
+                            exercises: [],
+                          );
+                          WorkoutStarter.startWithCountdown(
+                              context,
+                              provider,
+                              emptyRoutine,
+                              WorkoutRecovery(
+                                  sleepOk: SleepQuality.okay,
+                                  pain: [],
+                                  warmUpDone: false),
+                              false);
                         },
-                        child: Container(
-                          width: 140,
-                          margin: const EdgeInsets.only(right: 12),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: (Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1C1C1E) : Colors.white),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.05)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
+                        icon: Icon(Icons.add,
+                            color: context.textPrimary, size: 16),
+                        label: Text("Treino Livre",
+                            style: TextStyle(
+                                color: context.textPrimary,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12)),
+                        style: TextButton.styleFrom(
+                            backgroundColor: context.subtleBg,
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 12)),
+                      )
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _buildPremiumFilterChip(
+                            'Todos', Icons.grid_view, accentColor),
+                        ...provider.allRoutineCategories.map((cat) => Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: _buildPremiumFilterChip(
+                                  cat, Icons.label_outline_rounded, accentColor),
+                            )),
+                        const SizedBox(width: 8),
+                        _buildPremiumFilterChip(
+                            'Superiores', Icons.fitness_center, accentColor),
+                        const SizedBox(width: 8),
+                        _buildPremiumFilterChip(
+                            'Inferiores', Icons.directions_run, accentColor),
+                        const SizedBox(width: 8),
+                        _buildPremiumFilterChip(
+                            'Cardio', Icons.favorite, accentColor),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  if (provider.routines.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: (Theme.of(context).brightness == Brightness.dark
+                                ? Colors.white
+                                : Colors.black)
+                            .withOpacity(0.04),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Center(
+                        child: Text("Nenhuma rotina cadastrada.",
+                            style: TextStyle(
+                                color: (Theme.of(context).brightness ==
+                                        Brightness.dark
+                                    ? Colors.white38
+                                    : const Color(0xFF8E8E93)))),
+                      ),
+                    )
+                  else
+                    Builder(builder: (context) {
+                      final customCats = provider.allRoutineCategories
+                          .map((c) => c.toLowerCase())
+                          .toSet();
+                      final filtered = provider.routines.where((r) {
+                        if (_quickRoutineFilter == 'Todos') return true;
+                        if (customCats
+                            .contains(_quickRoutineFilter.toLowerCase())) {
+                          return (r.category ?? '').trim().toLowerCase() ==
+                              _quickRoutineFilter.toLowerCase();
+                        }
+                        final tags = provider
+                            .getRoutineMuscleTags(r)
+                            .map((t) => t.toLowerCase())
+                            .toList();
+                        if (_quickRoutineFilter == 'Superiores') {
+                          return tags.any((t) =>
+                              t.contains('peito') ||
+                              t.contains('costas') ||
+                              t.contains('ombro') ||
+                              t.contains('bíceps') ||
+                              t.contains('tríceps'));
+                        } else if (_quickRoutineFilter == 'Inferiores') {
+                          return tags.any((t) =>
+                              t.contains('perna') ||
+                              t.contains('quad') ||
+                              t.contains('panturrilha') ||
+                              t.contains('glút'));
+                        } else if (_quickRoutineFilter == 'Cardio') {
+                          return r.exercises.any((e) => e.isCardio);
+                        }
+                        return true;
+                      }).toList();
+
+                      if (filtered.isEmpty) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text("Nenhuma rotina nesta categoria.",
+                              style: TextStyle(
+                                  color: (Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? Colors.white38
+                                      : const Color(0xFF8E8E93)))),
+                        );
+                      }
+
+                      return SizedBox(
+                        height: 156,
+                        child: ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          itemCount: filtered.length,
+                          itemBuilder: (context, index) {
+                            final routine = filtered[index];
+                            final tags = provider.getRoutineMuscleTags(routine);
+                            return GestureDetector(
+                              onTap: () {
+                                if (provider.activeWorkout != null) {
+                                  _promptPostponeOrCreateWorkout(
+                                      context, provider, () {
+                                    WorkoutStarter.startWithCountdown(
+                                        context,
+                                        provider,
+                                        routine,
+                                        WorkoutRecovery(
+                                            sleepOk: SleepQuality.okay,
+                                            pain: [],
+                                            warmUpDone: false),
+                                        false);
+                                  });
+                                } else {
+                                  WorkoutStarter.startWithCountdown(
+                                      context,
+                                      provider,
+                                      routine,
+                                      WorkoutRecovery(
+                                          sleepOk: SleepQuality.okay,
+                                          pain: [],
+                                          warmUpDone: false),
+                                      false);
+                                }
+                              },
+                              child: Container(
+                                width: 140,
+                                margin: const EdgeInsets.only(right: 12),
+                                padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: accentColor.withOpacity(0.1),
-                                  shape: BoxShape.circle,
+                                  color: (Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? const Color(0xFF1C1C1E)
+                                      : Colors.white),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                      color: (Theme.of(context).brightness ==
+                                                  Brightness.dark
+                                              ? Colors.white
+                                              : Colors.black)
+                                          .withOpacity(0.05)),
                                 ),
-                                child: Icon(Icons.fitness_center, color: accentColor, size: 20),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.all(8),
+                                          decoration: BoxDecoration(
+                                            color:
+                                                accentColor.withOpacity(0.1),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Icon(Icons.fitness_center,
+                                              color: accentColor, size: 18),
+                                        ),
+                                        if (routine.category != null &&
+                                            routine.category!
+                                                .trim()
+                                                .isNotEmpty)
+                                          Flexible(
+                                            child: Container(
+                                              margin: const EdgeInsets.only(
+                                                  left: 4),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: accentColor
+                                                    .withOpacity(0.12),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                              child: Text(
+                                                routine.category!,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: accentColor,
+                                                  fontSize: 8.5,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      routine.name,
+                                      style: TextStyle(
+                                          color:
+                                              (Theme.of(context).brightness ==
+                                                      Brightness.dark
+                                                  ? Colors.white
+                                                  : const Color(0xFF1C1C1E)),
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13.5),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      "${routine.exercises.length} ex.",
+                                      style: TextStyle(
+                                          color:
+                                              (Theme.of(context).brightness ==
+                                                      Brightness.dark
+                                                  ? Colors.white54
+                                                  : const Color(0xFF6E6E73)),
+                                          fontSize: 11),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    if (tags.isNotEmpty)
+                                      Text(
+                                        tags.first,
+                                        style: TextStyle(
+                                            color: accentColor,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                  ],
+                                ),
                               ),
-                              const Spacer(),
-                              Text(
-                                routine.name,
-                                style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)), fontWeight: FontWeight.bold, fontSize: 14),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                "${routine.exercises.length} ex.",
-                                style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)), fontSize: 11),
-                              ),
-                              const SizedBox(height: 8),
-                              if (tags.isNotEmpty)
-                                Text(
-                                  tags.first,
-                                  style: TextStyle(color: accentColor, fontSize: 10, fontWeight: FontWeight.bold),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                )
-                            ],
-                          ),
+                            );
+                          },
                         ),
                       );
-                    },
+                    }),
+                ],
+              );
+
+              final engagementWidgets =
+                  _buildEngagementCards(provider, accentColor);
+              final Map<String, Widget?> sectionMap = {
+                'week_strip': _buildWeekStripModule(provider, accentColor),
+                'today_workout': todayWorkoutWidget,
+                'quick_actions':
+                    _buildQuickActionsModule(context, provider, accentColor),
+                'monthly_challenges': engagementWidgets.isNotEmpty
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: engagementWidgets,
+                      )
+                    : null,
+                'quick_routines': quickRoutinesWidget,
+              };
+
+              final visibleWidgets = <Widget>[];
+              for (final id in _homeSectionOrder) {
+                if (_hiddenHomeSections.contains(id)) continue;
+                final w = sectionMap[id];
+                if (w != null) {
+                  visibleWidgets.add(Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: w,
+                  ));
+                }
+              }
+
+              if (visibleWidgets.isEmpty) {
+                visibleWidgets.add(
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 32),
+                    child: Center(
+                      child: OutlinedButton.icon(
+                        onPressed: () =>
+                            _showCustomizeHomeSheet(context, accentColor),
+                        icon: Icon(Icons.dashboard_customize_outlined,
+                            color: accentColor),
+                        label: Text(
+                          "Personalizar Página Inicial",
+                          style: TextStyle(
+                              color: accentColor, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
                   ),
                 );
-              }),
+              }
+
+              return visibleWidgets;
+            })(),
           ],
         ),
       ),
