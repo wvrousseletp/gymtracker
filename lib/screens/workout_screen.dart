@@ -5374,6 +5374,28 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
       // Find next unfinished set index
       final nextSetIdx = ex.setsState.indexOf(false);
       if (nextSetIdx != -1) {
+        final groupIdx = _groupIndexForExercise(exIdx);
+        final groups = _exerciseGroups;
+        final isFirstInGroup = groupIdx >= 0 &&
+            groupIdx < groups.length &&
+            groups[groupIdx].isNotEmpty &&
+            groups[groupIdx].first == exIdx;
+
+        if (nextSetIdx == 0 && isFirstInGroup) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (groupIdx >= 0 &&
+                groupIdx < _scrollControllers.length &&
+                _scrollControllers[groupIdx].hasClients) {
+              _scrollControllers[groupIdx].animateTo(
+                0.0,
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOutCubic,
+              );
+            }
+          });
+          return;
+        }
+
         final keyStr = '${exIdx}_$nextSetIdx';
         final key = _setCardKeys[keyStr];
         if (key != null) {
@@ -5382,7 +5404,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
             if (context != null) {
               Scrollable.ensureVisible(
                 context,
-                alignment: 0.15,
+                alignment: 0.25,
                 duration: const Duration(milliseconds: 350),
                 curve: Curves.easeInOut,
               );
