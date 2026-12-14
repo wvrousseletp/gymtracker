@@ -17,12 +17,27 @@ import 'diet_screen.dart';
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
 
+  static void goToWorkoutTab(BuildContext context) {
+    final navState = context.findAncestorStateOfType<_MainNavigationState>();
+    if (navState != null) {
+      navState.selectTab(0);
+    } else {
+      WatchService.instance.onNavigateToWorkout?.call();
+    }
+  }
+
   @override
   State<MainNavigation> createState() => _MainNavigationState();
 }
 
 class _MainNavigationState extends State<MainNavigation> {
   int _currentIndex = 0;
+
+  void selectTab(int index) {
+    if (mounted && _currentIndex != index) {
+      setState(() => _currentIndex = index);
+    }
+  }
 
   // Lazy loading - screens are only built when accessed
   final List<Widget> _screens = [

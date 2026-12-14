@@ -4,6 +4,7 @@ import '../providers/workout_provider.dart';
 import '../models/routine.dart';
 import '../models/exercise.dart';
 import '../models/workout_log.dart';
+import '../screens/main_navigation.dart';
 import 'dart:async';
 
 class WorkoutStarter {
@@ -19,6 +20,7 @@ class WorkoutStarter {
 
     // Start workout immediately without countdown
     provider.startWorkout(routine, recovery, isWarmup);
+    MainNavigation.goToWorkoutTab(context);
   }
 
   static Future<void> startSingleExerciseWithCountdown(
@@ -29,6 +31,7 @@ class WorkoutStarter {
     WatchService.instance.prepareWatchApp();
 
     provider.startSingleExercise(exercise);
+    MainNavigation.goToWorkoutTab(context);
   }
 }
 
