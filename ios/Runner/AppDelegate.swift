@@ -428,6 +428,9 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         if let todayRoutineDate = args["todayRoutineDate"] as? String {
           sharedDefaults?.set(todayRoutineDate, forKey: "todayRoutineDate")
         }
+        if let streakWeeks = args["streakWeeks"] as? Int {
+          sharedDefaults?.set(streakWeeks, forKey: "widgetStreakWeeks")
+        }
         if let waterIntakeCurrent = args["waterIntakeCurrent"] as? Int {
           sharedDefaults?.set(waterIntakeCurrent, forKey: "waterIntakeCurrent")
         }

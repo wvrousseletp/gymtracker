@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../providers/tracker_provider.dart';
 import '../providers/workout_provider.dart';
+import '../providers/diet_provider.dart';
 import '../models/routine.dart';
 import '../models/exercise.dart';
 import '../models/workout_log.dart';
@@ -43,6 +44,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   static const List<String> _defaultHomeSections = [
     'week_strip',
     'today_workout',
+    'hydration',
     'quick_actions',
     'monthly_challenges',
     'quick_routines',
@@ -1057,6 +1059,107 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     );
   }
 
+  Widget _buildHydrationModule(BuildContext context, Color accentColor) {
+    final dietProvider = Provider.of<DietProvider>(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = isDark ? Colors.white : const Color(0xFF1C1C1E);
+    final int current = dietProvider.diet.waterIntakeMl;
+    final int goal =
+        dietProvider.diet.waterGoalMl > 0 ? dietProvider.diet.waterGoalMl : 2000;
+    final double pct = (current / goal).clamp(0.0, 1.0);
+    final int pctInt = ((current / goal) * 100).round();
+    final Color waterBlue =
+        isDark ? Colors.lightBlueAccent : const Color(0xFF0284C7);
+
+    Widget waterBtn(String label, int delta, {bool primary = false}) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.lightImpact();
+          final next = (current + delta).clamp(0, 20000);
+          dietProvider.updateWaterIntake(next);
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: primary
+                ? waterBlue.withOpacity(isDark ? 0.22 : 0.14)
+                : (isDark ? Colors.white : Colors.black).withOpacity(0.05),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: primary
+                  ? waterBlue.withOpacity(0.45)
+                  : (isDark ? Colors.white : Colors.black).withOpacity(0.08),
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: primary ? waterBlue : textPrimary,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return GlassCard(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      borderColor: waterBlue.withOpacity(0.24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.water_drop_rounded, color: waterBlue, size: 17),
+              const SizedBox(width: 6),
+              Text(
+                "Hidratação",
+                style: TextStyle(
+                  color: textPrimary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                "$current / $goal ml ($pctInt%)",
+                style: TextStyle(
+                  color: pct >= 1.0
+                      ? (isDark ? Colors.greenAccent : const Color(0xFF1E8E3E))
+                      : waterBlue,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: pct,
+              minHeight: 5,
+              backgroundColor: waterBlue.withOpacity(0.14),
+              valueColor: AlwaysStoppedAnimation<Color>(waterBlue),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              waterBtn("-250 ml", -250),
+              const Spacer(),
+              waterBtn("+250 ml", 250, primary: true),
+              const SizedBox(width: 8),
+              waterBtn("+500 ml", 500, primary: true),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showCustomizeHomeSheet(BuildContext context, Color accentColor) {
     const labels = <String, ({String title, String subtitle, IconData icon})>{
       'week_strip': (
@@ -1068,6 +1171,11 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         title: 'Treino de Hoje',
         subtitle: 'Treino planejado ou próximo da sequência',
         icon: Icons.fitness_center_rounded,
+      ),
+      'hydration': (
+        title: 'Hidratação Diária',
+        subtitle: 'Controle rápido de água (+250ml / +500ml)',
+        icon: Icons.water_drop_rounded,
       ),
       'quick_actions': (
         title: 'Atalhos Rápidos',
@@ -2467,6 +2575,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               final Map<String, Widget?> sectionMap = {
                 'week_strip': _buildWeekStripModule(provider, accentColor),
                 'today_workout': todayWorkoutWidget,
+                'hydration': _buildHydrationModule(context, accentColor),
                 'quick_actions':
                     _buildQuickActionsModule(context, provider, accentColor),
                 'monthly_challenges': engagementWidgets.isNotEmpty
@@ -5559,6 +5668,14 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                       }
                     }
                   }
+                  final int firstWorkingIdx = ex.setTypes != null
+                      ? ex.setTypes!.indexWhere((t) => t.toUpperCase() != 'W')
+                      : 0;
+                  final double? progressionStep =
+                      (isActive && setIdx == (firstWorkingIdx < 0 ? 0 : firstWorkingIdx))
+                          ? widget.provider.getProgressionSuggestion(ex)
+                          : null;
+
                   final card = PremiumStrengthSetCard(
                     key: _getOrCreateKey(exIdx, setIdx),
                     setIndex: setIdx,
@@ -5569,6 +5686,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                     isFailure: isFailure,
                     accentColor: accentColor,
                     customDoneLabel: smartDoneLabel,
+                    progressionStep: progressionStep,
                     onEditTap: () async {
                       final currentWeight = ex.weightsPerSet != null && setIdx < ex.weightsPerSet!.length
                           ? ex.weightsPerSet![setIdx]

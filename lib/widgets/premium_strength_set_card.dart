@@ -19,6 +19,7 @@ class PremiumStrengthSetCard extends StatefulWidget {
   final void Function(String type)? onTypeChanged;
   final void Function(int? rir)? onRirChanged;
   final String? customDoneLabel;
+  final double? progressionStep;
 
   const PremiumStrengthSetCard({
     super.key,
@@ -36,6 +37,7 @@ class PremiumStrengthSetCard extends StatefulWidget {
     this.onTypeChanged,
     this.onRirChanged,
     this.customDoneLabel,
+    this.progressionStep,
   });
 
   @override
@@ -609,6 +611,81 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                                       color: isDark
                                           ? Colors.amberAccent
                                           : const Color(0xFF78350F),
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  })
+                else if (widget.progressionStep != null &&
+                    widget.progressionStep! > 0 &&
+                    !isWarmup &&
+                    !isTime &&
+                    weight > 0)
+                  Builder(builder: (context) {
+                    final step = widget.progressionStep!;
+                    final stepLabel = step % 1 == 0
+                        ? "${step.toInt()} kg"
+                        : "${step.toStringAsFixed(1)} kg";
+                    final greenColor =
+                        isDark ? Colors.greenAccent : const Color(0xFF15803D);
+
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: greenColor.withOpacity(isDark ? 0.12 : 0.10),
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: greenColor.withOpacity(isDark ? 0.35 : 0.4),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.trending_up_rounded,
+                                size: 15, color: greenColor),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                "Pronto para subir +$stepLabel",
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: greenColor,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            if (widget.onSaveValues != null) ...[
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  HapticFeedback.lightImpact();
+                                  widget.onSaveValues!(weight + step, reps);
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: greenColor.withOpacity(0.18),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                        color: greenColor.withOpacity(0.5)),
+                                  ),
+                                  child: Text(
+                                    "+$stepLabel",
+                                    style: TextStyle(
+                                      color: greenColor,
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w900,
                                     ),

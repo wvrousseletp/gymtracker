@@ -1025,6 +1025,47 @@ class WorkoutProvider extends ChangeNotifier {
     return _getSupersetGroupIndices(active.exercises, exIndex);
   }
 
+  /// Sugere aumento de carga (+2.5kg ou +1kg) se o usuário bateu peso, séries e reps
+  /// sem falhas (e sem RIR <= 1 quando registrado) nas últimas 2 sessões do exercício.
+  double? getProgressionSuggestion(ActiveExercise ex) {
+    if (ex.isCardio ||
+        ex.measurementType != MeasurementType.reps ||
+        ex.weight <= 0 ||
+        ex.sets <= 0 ||
+        ex.reps <= 0) {
+      return null;
+    }
+
+    final targetName = ex.name.trim().toLowerCase();
+    if (targetName.isEmpty) return null;
+
+    int consecutiveGoodSessions = 0;
+    for (final log in history) {
+      if (log.isRestDayLog) continue;
+      final matched = log.exercises
+          .where((le) => le.name.trim().toLowerCase() == targetName)
+          .firstOrNull;
+      if (matched == null) continue;
+
+      final bool weightMet = matched.weight >= ex.weight - 0.01;
+      final bool setsMet = matched.completedSets >= ex.sets;
+      final bool repsMet = matched.reps >= ex.reps;
+      final bool noFailure = !(matched.failureReport?.contains(true) ?? false);
+      final rirs = matched.rirPerSet?.whereType<int>().toList() ?? const [];
+      final bool rirComfortable = rirs.isEmpty || rirs.every((r) => r >= 2);
+
+      if (weightMet && setsMet && repsMet && noFailure && rirComfortable) {
+        consecutiveGoodSessions++;
+        if (consecutiveGoodSessions >= 2) {
+          return ex.weight >= 10 ? 2.5 : 1.0;
+        }
+      } else {
+        break;
+      }
+    }
+    return null;
+  }
+
   /// Calcula o tempo de descanso adaptativo considerando tipo de série (Aquecimento 'W'),
   /// falha concêntrica, RIR 0 e RPE máximo.
   int computeAdaptiveRestSeconds(

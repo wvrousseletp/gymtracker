@@ -769,6 +769,7 @@ class WatchService {
         'todayRoutineCompleted': isContinuousDoneToday ||
             (todayRoutines.isNotEmpty && completedToday.contains(todayRoutines.first.name)),
         'todayRoutineDate': todayStr,
+        'streakWeeks': state.streak.consecutiveWeeks,
         'waterIntakeCurrent': waterIntakeCurrent,
         'waterIntakeTarget': waterIntakeTarget,
         'waterIntakeDate': todayStr,
