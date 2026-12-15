@@ -107,13 +107,15 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
 
     // Filter history based on selected period
     final now = DateTime.now();
-    final cutoffDate = now.subtract(Duration(days: _selectedPeriod));
+    final today = DateTime(now.year, now.month, now.day);
+    final cutoffDate = today.subtract(Duration(days: _selectedPeriod - 1));
     
     final filteredHistory = history.where((log) {
       if (log.isRestDayLog) return false;
       final dt = DateTime.tryParse(log.date);
       if (dt == null) return false;
-      return dt.isAfter(cutoffDate) || dt.isAtSameMomentAs(cutoffDate);
+      final d = DateTime(dt.year, dt.month, dt.day);
+      return !d.isBefore(cutoffDate);
     }).toList();
 
     // Generate date strings for diet
@@ -121,6 +123,8 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
       final d = now.subtract(Duration(days: _selectedPeriod - 1 - i));
       return "${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}";
     });
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Column(
       children: [
@@ -150,9 +154,11 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
                   }),
                   foregroundColor: MaterialStateProperty.resolveWith<Color>((states) {
                     if (states.contains(MaterialState.selected)) return widget.accentColor;
-                    return (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73));
+                    return (isDark ? Colors.white54 : const Color(0xFF6E6E73));
                   }),
-                  side: MaterialStateProperty.all(BorderSide(color: Colors.white.withOpacity(0.1))),
+                  side: MaterialStateProperty.all(BorderSide(
+                      color: (isDark ? Colors.white : Colors.black)
+                          .withOpacity(0.12))),
                 ),
               ),
               // Edit Button
@@ -314,6 +320,10 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
                 ? Center(child: Text("Sem dados suficientes", style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)))))
                 : LineChart(
                     LineChartData(
+                      minX: sorted.length == 1 ? -0.5 : 0,
+                      maxX: sorted.length == 1
+                          ? 0.5
+                          : (sorted.length - 1).toDouble(),
                       gridData: FlGridData(
                         show: true,
                         drawVerticalLine: false,
@@ -329,10 +339,13 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
                         leftTitles: AxisTitles(
                           sideTitles: SideTitles(
                             showTitles: true,
-                            reservedSize: 40,
+                            reservedSize: 42,
                             getTitlesWidget: (value, meta) {
+                              final label = value >= 1000
+                                  ? "${(value / 1000).toStringAsFixed(1)}k"
+                                  : value.toStringAsFixed(0);
                               return Text(
-                                "${(value / 1000).toStringAsFixed(1)}k",
+                                label,
                                 style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)).withOpacity(0.5), fontSize: 10),
                               );
                             },
@@ -341,7 +354,9 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
                         bottomTitles: AxisTitles(
                           sideTitles: SideTitles(
                             showTitles: true,
+                            interval: (sorted.length / 4).ceilToDouble().clamp(1, 30),
                             getTitlesWidget: (value, meta) {
+                              if (value != value.roundToDouble()) return const SizedBox();
                               final index = value.toInt();
                               if (index < 0 || index >= sorted.length) return const SizedBox();
                               final date = DateTime.tryParse(sorted[index].date);
@@ -365,7 +380,7 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
                           color: widget.accentColor,
                           barWidth: 3,
                           isStrokeCapRound: true,
-                          dotData: const FlDotData(show: false),
+                          dotData: FlDotData(show: sorted.length <= 12),
                           belowBarData: BarAreaData(
                             show: true,
                             color: widget.accentColor.withOpacity(0.1),
@@ -393,8 +408,12 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
       maxCount = muscleCounts.values.reduce((a, b) => a > b ? a : b);
     }
 
-    final muscles = [
+    final baseMuscles = [
       "Peito", "Costas", "Pernas", "Ombros", "Bíceps", "Tríceps", "Abdômen", "Geral"
+    ];
+    final muscles = [
+      ...baseMuscles,
+      ...muscleCounts.keys.where((m) => !baseMuscles.contains(m)),
     ];
 
     return GlassCard(
@@ -429,9 +448,21 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
                   children: muscles.map((m) {
                     final count = muscleCounts[m] ?? 0;
                     final intensity = maxCount > 0 ? count / maxCount : 0.0;
-                    
-                    Color chipColor = widget.accentColor.withOpacity(0.1 + (0.9 * intensity));
-                    if (count == 0) chipColor = (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.05);
+                    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+                    Color chipColor = widget.accentColor.withOpacity(0.15 + (0.85 * intensity));
+                    if (count == 0) chipColor = (isDark ? Colors.white : Colors.black).withOpacity(0.05);
+
+                    final Color chipTextColor;
+                    if (count == 0) {
+                      chipTextColor = isDark ? Colors.white54 : const Color(0xFF6E6E73);
+                    } else if (widget.accentColor.computeLuminance() > 0.5 && intensity > 0.45) {
+                      chipTextColor = Colors.black;
+                    } else if (!isDark && intensity < 0.45) {
+                      chipTextColor = const Color(0xFF1C1C1E);
+                    } else {
+                      chipTextColor = Colors.white;
+                    }
 
                     return GestureDetector(
                       onTap: () {
@@ -445,7 +476,7 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
                           color: chipColor,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: count > 0 ? widget.accentColor.withOpacity(0.3) : Colors.transparent,
+                            color: count > 0 ? widget.accentColor.withOpacity(0.35) : Colors.transparent,
                           )
                         ),
                         child: Row(
@@ -454,7 +485,7 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
                             Text(
                               m,
                               style: TextStyle(
-                                color: count > 0 ? Colors.white : (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)),
+                                color: chipTextColor,
                                 fontWeight: count > 0 ? FontWeight.bold : FontWeight.normal,
                                 fontSize: 12,
                               ),
@@ -464,7 +495,7 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
                               Text(
                                 "$count",
                                 style: TextStyle(
-                                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)).withOpacity(0.8),
+                                  color: chipTextColor.withOpacity(0.85),
                                   fontWeight: FontWeight.bold,
                                   fontSize: 10,
                                 ),
@@ -607,11 +638,10 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
 
     // Format pace (min/km)
     String paceStr = "-";
-    if (totalDistance > 0) {
-      double totalMinutes = totalDurationSeconds / 60.0;
-      double paceDecimal = totalMinutes / totalDistance;
-      int paceMins = paceDecimal.toInt();
-      int paceSecs = ((paceDecimal - paceMins) * 60).round();
+    if (totalDistance > 0 && totalDurationSeconds > 0) {
+      final totalPaceSecs = (totalDurationSeconds / totalDistance).round();
+      final paceMins = totalPaceSecs ~/ 60;
+      final paceSecs = totalPaceSecs % 60;
       paceStr = "$paceMins:${paceSecs.toString().padLeft(2, '0')} /km";
     }
 

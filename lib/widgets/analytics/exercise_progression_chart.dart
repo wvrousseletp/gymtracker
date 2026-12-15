@@ -84,8 +84,8 @@ class ExerciseProgressionChart extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 16.0),
       child: LineChart(
         LineChartData(
-          minX: 0,
-          maxX: (spots.length - 1).toDouble(),
+          minX: spots.length == 1 ? -0.5 : 0,
+          maxX: spots.length == 1 ? 0.5 : (spots.length - 1).toDouble(),
           minY: minVal,
           maxY: maxVal,
           gridData: FlGridData(
@@ -109,6 +109,7 @@ class ExerciseProgressionChart extends StatelessWidget {
                 reservedSize: 22,
                 interval: 1,
                 getTitlesWidget: (value, meta) {
+                  if (value != value.roundToDouble()) return const SizedBox.shrink();
                   final i = value.toInt();
                   if (i < 0 || i >= dates.length) return const SizedBox.shrink();
                   // Show at most 5 labels to avoid clutter
@@ -129,10 +130,12 @@ class ExerciseProgressionChart extends StatelessWidget {
               sideTitles: SideTitles(
                 showTitles: true,
                 interval: (maxVal - minVal) / 4 == 0 ? 1 : (maxVal - minVal) / 4,
-                reservedSize: 32,
+                reservedSize: 36,
                 getTitlesWidget: (value, meta) {
                   return Text(
-                    value.toStringAsFixed(0),
+                    (maxVal - minVal) < 4
+                        ? value.toStringAsFixed(1)
+                        : value.toStringAsFixed(0),
                     style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)), fontSize: 10),
                     textAlign: TextAlign.right,
                   );

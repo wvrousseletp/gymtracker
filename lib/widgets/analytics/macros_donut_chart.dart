@@ -52,11 +52,15 @@ class MacrosDonutChart extends StatelessWidget {
       }
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = isDark ? Colors.white : const Color(0xFF1C1C1E);
+    final muted = isDark ? Colors.white54 : const Color(0xFF6E6E73);
+
     if (count == 0 || (totalProtein == 0 && totalCarbs == 0 && totalFat == 0)) {
-      return const GlassCard(
-        padding: EdgeInsets.all(16),
+      return GlassCard(
+        padding: const EdgeInsets.all(16),
         child: Center(
-          child: Text("Sem dados de macros.", style: TextStyle(color: Colors.white54)),
+          child: Text("Sem dados de macros.", style: TextStyle(color: muted)),
         ),
       );
     }
@@ -71,10 +75,10 @@ class MacrosDonutChart extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             "Distribuição de Macros (Média)",
             style: TextStyle(
-              color: Colors.white,
+              color: textPrimary,
               fontSize: 16,
               fontWeight: FontWeight.bold,
             ),

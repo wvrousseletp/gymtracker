@@ -275,18 +275,25 @@ class DietAnalyticsTab extends StatelessWidget {
   }
 
   Widget _buildStatColumn(String label, String val) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(label,
-            style: const TextStyle(color: Colors.white54, fontSize: 11)),
-        const SizedBox(height: 4),
-        Text(val,
-            style: const TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.bold)),
-      ],
+    return Builder(
+      builder: (context) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label,
+                style: TextStyle(
+                    color: isDark ? Colors.white54 : const Color(0xFF6E6E73),
+                    fontSize: 11)),
+            const SizedBox(height: 4),
+            Text(val,
+                style: TextStyle(
+                    color: isDark ? Colors.white : const Color(0xFF1C1C1E),
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold)),
+          ],
+        );
+      },
     );
   }
 }
