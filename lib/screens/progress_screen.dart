@@ -1,10 +1,14 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/tracker_provider.dart';
 import '../models/workout_log.dart';
 import '../models/medidas.dart';
+import '../widgets/measurements/measurement_guide_sheet.dart';
+import '../widgets/measurements/measurement_evolution_chart.dart';
+import '../widgets/measurements/measurement_form_sheet.dart';
 import '../models/exercise.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/profile_avatar.dart';
@@ -2340,25 +2344,39 @@ class _MedidasTabState extends State<MedidasTab> {
     final state = provider.state;
 
     if (state == null) {
-      return const Center(child: CircularProgressIndicator(color: Colors.white));
+      return const Center(
+          child: CircularProgressIndicator(color: Colors.white));
     }
 
     final measurements = List<BodyMeasurement>.from(state.medidas)
       ..sort((a, b) => b.date.compareTo(a.date)); // Mais recente primeiro
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = isDark ? Colors.white : const Color(0xFF1C1C1E);
+    final muted = isDark ? Colors.white54 : const Color(0xFF6E6E73);
     final fabIconColor = widget.accentColor.computeLuminance() > 0.5
         ? Colors.black
         : Colors.white;
+
+    final latest = measurements.isNotEmpty ? measurements.first : null;
+    int? daysSinceLast;
+    if (latest != null) {
+      final dt = DateTime.tryParse(latest.date);
+      if (dt != null) {
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
+        final lastDay = DateTime(dt.year, dt.month, dt.day);
+        daysSinceLast = today.difference(lastDay).inDays;
+      }
+    }
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: Padding(
         padding: const EdgeInsets.only(bottom: 92.0),
         child: FloatingActionButton(
-          onPressed: () {
-            _openAddMeasurementDialog(context, provider);
-          },
+          onPressed: () =>
+              _openAddMeasurementDialog(context, provider, latest),
           backgroundColor: widget.accentColor,
           mini: true,
           child: Icon(Icons.add, color: fabIconColor),
@@ -2381,118 +2399,465 @@ class _MedidasTabState extends State<MedidasTab> {
                         "Nenhuma medida registrada ainda",
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: isDark ? Colors.white : const Color(0xFF1C1C1E),
+                          color: textPrimary,
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        "Acompanhe sua evolução de peso, gordura corporal e circunferências.",
+                        "Acompanhe sua evolução de peso, gordura corporal e circunferências com nosso guia passo a passo.",
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: isDark
-                              ? Colors.white54
-                              : const Color(0xFF6E6E73),
-                          fontSize: 12,
-                        ),
+                        style: TextStyle(color: muted, fontSize: 12),
                       ),
                       const SizedBox(height: 16),
-                      ElevatedButton.icon(
-                        onPressed: () =>
-                            _openAddMeasurementDialog(context, provider),
-                        icon: const Icon(Icons.add_rounded, size: 16),
-                        label: const Text(
-                          "Registrar Medida",
-                          style: TextStyle(
-                              fontWeight: FontWeight.w800, fontSize: 12),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: widget.accentColor,
-                          foregroundColor: fabIconColor,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
-                          elevation: 0,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () => MeasurementGuideSheet.show(
+                              context,
+                              accentColor: widget.accentColor,
+                            ),
+                            icon: Icon(Icons.menu_book_rounded,
+                                size: 15, color: widget.accentColor),
+                            label: Text(
+                              "Como Medir",
+                              style: TextStyle(
+                                color: widget.accentColor,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(
+                                  color: widget.accentColor.withOpacity(0.45)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          ElevatedButton.icon(
+                            onPressed: () => _openAddMeasurementDialog(
+                                context, provider, null),
+                            icon: const Icon(Icons.add_rounded, size: 16),
+                            label: const Text(
+                              "Registrar",
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w800, fontSize: 12),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: widget.accentColor,
+                              foregroundColor: fabIconColor,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                              elevation: 0,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
               ),
             )
-          : ListView.builder(
-              padding: const EdgeInsets.only(left: 16, right: 16, top: 16, bottom: 136),
-              itemCount: measurements.length,
-              itemBuilder: (context, index) {
-                final m = measurements[index];
-                final prevM = index + 1 < measurements.length ? measurements[index + 1] : null;
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  child: GlassCard(
-                    padding: const EdgeInsets.all(14),
-                    borderColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.04),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              _formatMedidaDate(m.date),
-                              style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)), fontWeight: FontWeight.w800, fontSize: 14),
+          : ListView(
+              padding: const EdgeInsets.only(
+                  left: 16, right: 16, top: 12, bottom: 136),
+              children: [
+                // Topo: Guia de Medição + lembrete de atualização
+                Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          MeasurementGuideSheet.show(
+                            context,
+                            accentColor: widget.accentColor,
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: widget.accentColor.withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: widget.accentColor.withOpacity(0.32),
                             ),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  icon: Icon(Icons.edit_outlined, color: widget.accentColor, size: 16),
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(),
-                                  onPressed: () {
-                                    _openEditMeasurementDialog(context, provider, m);
-                                  },
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.straighten_rounded,
+                                  size: 18, color: widget.accentColor),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      "Guia de Medição",
+                                      style: TextStyle(
+                                        color: textPrimary,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                    Text(
+                                      "Onde passar a fita, cintura vs. abdômen e postura",
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style:
+                                          TextStyle(color: muted, fontSize: 10),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 12),
-                                IconButton(
-                                  icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 16),
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(),
-                                  onPressed: () {
-                                    provider.deleteMeasurement(m.id);
-                                  },
-                                ),
-                              ],
-                            ),
-                          ],
+                              ),
+                              Icon(Icons.chevron_right_rounded,
+                                  size: 18, color: widget.accentColor),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 8),
+                      ),
+                    ),
+                  ],
+                ),
 
-                        // Grade de Medidas com comparativo automático
-                        GridView.count(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          crossAxisCount: 3,
-                          childAspectRatio: 1.9,
-                          children: [
-                            _buildMeasurementCell("Peso", "${m.peso} kg", delta: _computeDelta(m.peso, prevM?.peso, "kg")),
-                            _buildMeasurementCell("Gordura", "${m.gordura}%", delta: _computeDelta(m.gordura, prevM?.gordura, "%"), lowerIsBetter: true),
-                            _buildMeasurementCell("Pescoço", "${m.pescoco} cm", delta: _computeDelta(m.pescoco, prevM?.pescoco, "cm")),
-                            _buildMeasurementCell("Ombros", "${m.ombros} cm", delta: _computeDelta(m.ombros, prevM?.ombros, "cm")),
-                            _buildMeasurementCell("Peito", "${m.peito} cm", delta: _computeDelta(m.peito, prevM?.peito, "cm")),
-                            _buildMeasurementCell("Cintura", "${m.cintura} cm", delta: _computeDelta(m.cintura, prevM?.cintura, "cm"), lowerIsBetter: true),
-                            _buildMeasurementCell("Abdômen", "${m.abdomen} cm", delta: _computeDelta(m.abdomen, prevM?.abdomen, "cm"), lowerIsBetter: true),
-                            _buildMeasurementCell("Quadril", "${m.quadril} cm", delta: _computeDelta(m.quadril, prevM?.quadril, "cm")),
-                            _buildMeasurementCell("Braço Dir/Esq", "${m.bracoDir}/${m.bracoEsq} cm", delta: _computeDelta(m.bracoDir, prevM?.bracoDir, "cm")),
-                            _buildMeasurementCell("Coxa Dir/Esq", "${m.coxaDir}/${m.coxaEsq} cm", delta: _computeDelta(m.coxaDir, prevM?.coxaDir, "cm")),
-                            _buildMeasurementCell("Pant. Dir/Esq", "${m.panturrilhaDir}/${m.panturrilhaEsq} cm", delta: _computeDelta(m.panturrilhaDir, prevM?.panturrilhaDir, "cm")),
-                          ],
-                        ),
-                      ],
+                if (daysSinceLast != null && daysSinceLast >= 14) ...[
+                  const SizedBox(height: 10),
+                  GestureDetector(
+                    onTap: () =>
+                        _openAddMeasurementDialog(context, provider, latest),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.withOpacity(isDark ? 0.14 : 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: Colors.amber.withOpacity(0.38)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.schedule_rounded,
+                              size: 16,
+                              color: isDark
+                                  ? Colors.amberAccent
+                                  : const Color(0xFFB45309)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              "Última medição há $daysSinceLast dias — boa hora para atualizar!",
+                              style: TextStyle(
+                                color: isDark
+                                    ? Colors.amberAccent
+                                    : const Color(0xFF92400E),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                );
-              },
+                ],
+
+                // Gráfico de Evolução
+                if (measurements.length >= 2) ...[
+                  const SizedBox(height: 12),
+                  MeasurementEvolutionChart(
+                    measurements: measurements,
+                    accentColor: widget.accentColor,
+                  ),
+                ],
+
+                // Card de Proporções & Simetria (da medição mais recente)
+                if (latest != null) ...[
+                  Builder(builder: (context) {
+                    final insights = _buildProportionsAndSymmetryCard(
+                        latest, isDark, textPrimary, muted);
+                    if (insights == null) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: insights,
+                    );
+                  }),
+                ],
+
+                const SizedBox(height: 14),
+                Text(
+                  "HISTÓRICO DE MEDIÇÕES",
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.9,
+                  ),
+                ),
+                const SizedBox(height: 8),
+
+                // Lista de registros (ocultando campos zerados)
+                ...measurements.asMap().entries.map((entry) {
+                  final index = entry.key;
+                  final m = entry.value;
+                  final prevM = index + 1 < measurements.length
+                      ? measurements[index + 1]
+                      : null;
+
+                  final cells = <Widget>[];
+                  if (m.peso > 0) {
+                    cells.add(_buildMeasurementCell("Peso", "${m.peso} kg",
+                        delta: _computeDelta(m.peso, prevM?.peso, "kg")));
+                  }
+                  if (m.gordura > 0) {
+                    cells.add(_buildMeasurementCell(
+                        "Gordura", "${m.gordura}%",
+                        delta: _computeDelta(m.gordura, prevM?.gordura, "%"),
+                        lowerIsBetter: true));
+                  }
+                  if (m.pescoco > 0) {
+                    cells.add(_buildMeasurementCell(
+                        "Pescoço", "${m.pescoco} cm",
+                        delta: _computeDelta(m.pescoco, prevM?.pescoco, "cm")));
+                  }
+                  if (m.ombros > 0) {
+                    cells.add(_buildMeasurementCell(
+                        "Ombros", "${m.ombros} cm",
+                        delta: _computeDelta(m.ombros, prevM?.ombros, "cm")));
+                  }
+                  if (m.peito > 0) {
+                    cells.add(_buildMeasurementCell("Peito", "${m.peito} cm",
+                        delta: _computeDelta(m.peito, prevM?.peito, "cm")));
+                  }
+                  if (m.cintura > 0) {
+                    cells.add(_buildMeasurementCell(
+                        "Cintura", "${m.cintura} cm",
+                        delta: _computeDelta(m.cintura, prevM?.cintura, "cm"),
+                        lowerIsBetter: true));
+                  }
+                  if (m.abdomen > 0) {
+                    cells.add(_buildMeasurementCell(
+                        "Abdômen", "${m.abdomen} cm",
+                        delta: _computeDelta(m.abdomen, prevM?.abdomen, "cm"),
+                        lowerIsBetter: true));
+                  }
+                  if (m.quadril > 0) {
+                    cells.add(_buildMeasurementCell(
+                        "Quadril", "${m.quadril} cm",
+                        delta: _computeDelta(m.quadril, prevM?.quadril, "cm")));
+                  }
+                  if (m.bracoDir > 0 || m.bracoEsq > 0) {
+                    cells.add(_buildMeasurementCell(
+                        "Braço D/E", "${m.bracoDir}/${m.bracoEsq} cm",
+                        delta:
+                            _computeDelta(m.bracoDir, prevM?.bracoDir, "cm")));
+                  }
+                  if (m.coxaDir > 0 || m.coxaEsq > 0) {
+                    cells.add(_buildMeasurementCell(
+                        "Coxa D/E", "${m.coxaDir}/${m.coxaEsq} cm",
+                        delta: _computeDelta(m.coxaDir, prevM?.coxaDir, "cm")));
+                  }
+                  if (m.panturrilhaDir > 0 || m.panturrilhaEsq > 0) {
+                    cells.add(_buildMeasurementCell("Pant. D/E",
+                        "${m.panturrilhaDir}/${m.panturrilhaEsq} cm",
+                        delta: _computeDelta(
+                            m.panturrilhaDir, prevM?.panturrilhaDir, "cm")));
+                  }
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    child: GlassCard(
+                      padding: const EdgeInsets.all(14),
+                      borderColor: (isDark ? Colors.white : Colors.black)
+                          .withOpacity(0.05),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                _formatMedidaDate(m.date),
+                                style: TextStyle(
+                                    color: textPrimary,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14),
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    icon: Icon(Icons.edit_outlined,
+                                        color: widget.accentColor, size: 16),
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    onPressed: () {
+                                      _openEditMeasurementDialog(
+                                          context, provider, m, prevM);
+                                    },
+                                  ),
+                                  const SizedBox(width: 12),
+                                  IconButton(
+                                    icon: const Icon(Icons.delete_outline,
+                                        color: Colors.redAccent, size: 16),
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    onPressed: () {
+                                      provider.deleteMeasurement(m.id);
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          if (cells.isEmpty)
+                            Text(
+                              "Nenhum valor preenchido.",
+                              style: TextStyle(
+                                  color: muted,
+                                  fontSize: 11.5,
+                                  fontStyle: FontStyle.italic),
+                            )
+                          else
+                            GridView.count(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              crossAxisCount: 3,
+                              childAspectRatio: 1.9,
+                              children: cells,
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ],
             ),
+    );
+  }
+
+  Widget? _buildProportionsAndSymmetryCard(
+    BodyMeasurement m,
+    bool isDark,
+    Color textPrimary,
+    Color muted,
+  ) {
+    final chips = <Widget>[];
+    final greenColor = isDark ? Colors.greenAccent : const Color(0xFF1E8E3E);
+
+    Widget pill(String label, String value, Color color) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: color.withOpacity(isDark ? 0.14 : 0.10),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color.withOpacity(0.32)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              "$label: ",
+              style: TextStyle(
+                  color: muted, fontSize: 10.5, fontWeight: FontWeight.w700),
+            ),
+            Text(
+              value,
+              style: TextStyle(
+                  color: color, fontSize: 11, fontWeight: FontWeight.w900),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Relação Cintura/Quadril (RCQ)
+    if (m.cintura > 0 && m.quadril > 0) {
+      final rcq = m.cintura / m.quadril;
+      chips.add(pill(
+        "Cintura/Quadril",
+        rcq.toStringAsFixed(2),
+        rcq <= 0.90 ? greenColor : Colors.orangeAccent,
+      ));
+    }
+
+    // V-Taper (Ombros / Cintura)
+    if (m.ombros > 0 && m.cintura > 0) {
+      final vtaper = m.ombros / m.cintura;
+      chips.add(pill(
+        "Ombros/Cintura",
+        "${vtaper.toStringAsFixed(2)}x",
+        widget.accentColor,
+      ));
+    }
+
+    // Simetria Bilateral (Braço, Coxa, Panturrilha)
+    void checkSymmetry(String name, double dir, double esq) {
+      if (dir <= 0 || esq <= 0) return;
+      final diff = dir - esq;
+      if (diff.abs() >= 0.5) {
+        final side = diff > 0 ? "Dir" : "Esq";
+        chips.add(pill(
+          name,
+          "$side +${diff.abs().toStringAsFixed(1)} cm",
+          Colors.orangeAccent,
+        ));
+      }
+    }
+
+    checkSymmetry("Braço", m.bracoDir, m.bracoEsq);
+    checkSymmetry("Coxa", m.coxaDir, m.coxaEsq);
+    checkSymmetry("Pant.", m.panturrilhaDir, m.panturrilhaEsq);
+
+    final bool hasAnyBilateral = (m.bracoDir > 0 && m.bracoEsq > 0) ||
+        (m.coxaDir > 0 && m.coxaEsq > 0) ||
+        (m.panturrilhaDir > 0 && m.panturrilhaEsq > 0);
+    final bool hasAsymmetry =
+        ((m.bracoDir > 0 && m.bracoEsq > 0) &&
+                (m.bracoDir - m.bracoEsq).abs() >= 0.5) ||
+            ((m.coxaDir > 0 && m.coxaEsq > 0) &&
+                (m.coxaDir - m.coxaEsq).abs() >= 0.5) ||
+            ((m.panturrilhaDir > 0 && m.panturrilhaEsq > 0) &&
+                (m.panturrilhaDir - m.panturrilhaEsq).abs() >= 0.5);
+
+    if (hasAnyBilateral && !hasAsymmetry) {
+      chips.add(pill("Simetria", "Equilibrada ✓", greenColor));
+    }
+
+    if (chips.isEmpty) return null;
+
+    return GlassCard(
+      padding: const EdgeInsets.all(12),
+      borderColor: (isDark ? Colors.white : Colors.black).withOpacity(0.06),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.balance_rounded,
+                  size: 16, color: widget.accentColor),
+              const SizedBox(width: 6),
+              Text(
+                "Proporções & Simetria",
+                style: TextStyle(
+                  color: textPrimary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: chips,
+          ),
+        ],
+      ),
     );
   }
 
@@ -2506,7 +2871,8 @@ class _MedidasTabState extends State<MedidasTab> {
     return diff;
   }
 
-  Widget _buildMeasurementCell(String label, String val, {double? delta, bool lowerIsBetter = false}) {
+  Widget _buildMeasurementCell(String label, String val,
+      {double? delta, bool lowerIsBetter = false}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     Color? deltaColor;
     String? deltaText;
@@ -2524,13 +2890,22 @@ class _MedidasTabState extends State<MedidasTab> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(label, style: TextStyle(color: (isDark ? Colors.white38 : const Color(0xFF8E8E93)), fontSize: 9, fontWeight: FontWeight.bold)),
+        Text(label,
+            style: TextStyle(
+                color: (isDark ? Colors.white38 : const Color(0xFF8E8E93)),
+                fontSize: 9,
+                fontWeight: FontWeight.bold)),
         const SizedBox(height: 1),
-        Text(val, style: TextStyle(color: (isDark ? Colors.white : const Color(0xFF1C1C1E)), fontSize: 11, fontWeight: FontWeight.bold)),
+        Text(val,
+            style: TextStyle(
+                color: (isDark ? Colors.white : const Color(0xFF1C1C1E)),
+                fontSize: 11,
+                fontWeight: FontWeight.bold)),
         if (deltaText != null)
           Text(
             deltaText,
-            style: TextStyle(color: deltaColor, fontSize: 9, fontWeight: FontWeight.w800),
+            style: TextStyle(
+                color: deltaColor, fontSize: 9, fontWeight: FontWeight.w800),
           ),
       ],
     );
@@ -2548,336 +2923,33 @@ class _MedidasTabState extends State<MedidasTab> {
     }
   }
 
-  void _openAddMeasurementDialog(BuildContext context, TrackerProvider provider) {
-    final weightCtrl = TextEditingController();
-    final fatCtrl = TextEditingController();
-    final neckCtrl = TextEditingController();
-    final shouldersCtrl = TextEditingController();
-    final chestCtrl = TextEditingController();
-    final waistCtrl = TextEditingController();
-    final abdomenCtrl = TextEditingController();
-    final hipsCtrl = TextEditingController();
-    final bEsqCtrl = TextEditingController();
-    final bDirCtrl = TextEditingController();
-    final cEsqCtrl = TextEditingController();
-    final cDirCtrl = TextEditingController();
-    final pEsqCtrl = TextEditingController();
-    final pDirCtrl = TextEditingController();
-
-    final dateStr = DateTime.now().toLocal().toString().substring(0, 10); // "YYYY-MM-DD"
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (bottomSheetCtx) => GestureDetector(
-        onTap: () => FocusScope.of(context).unfocus(),
-        child: Container(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(bottomSheetCtx).viewInsets.bottom,
-          ),
-          decoration: BoxDecoration(
-            color: const Color(0xFF141414).withOpacity(0.95),
-            border: Border(top: BorderSide(color: Colors.white.withOpacity(0.1))),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 24),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      "Registrar Medidas",
-                      style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)), fontWeight: FontWeight.w800, fontSize: 20),
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.close_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)), size: 22),
-                      onPressed: () => Navigator.pop(bottomSheetCtx),
-                      style: IconButton.styleFrom(
-                        backgroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08),
-                        padding: const EdgeInsets.all(6),
-                        minimumSize: const Size(36, 36),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _buildFormInput("Peso (kg)", weightCtrl),
-                        _buildFormInput("Gordura (%)", fatCtrl),
-                        _buildFormInput("Pescoço (cm)", neckCtrl),
-                        _buildFormInput("Ombros (cm)", shouldersCtrl),
-                        _buildFormInput("Peito (cm)", chestCtrl),
-                        _buildFormInput("Cintura (cm)", waistCtrl),
-                        _buildFormInput("Abdômen (cm)", abdomenCtrl),
-                        _buildFormInput("Quadril (cm)", hipsCtrl),
-                        Row(
-                          children: [
-                            Expanded(child: _buildFormInput("Braço Esq (cm)", bEsqCtrl)),
-                            const SizedBox(width: 12),
-                            Expanded(child: _buildFormInput("Braço Dir (cm)", bDirCtrl)),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            Expanded(child: _buildFormInput("Coxa Esq (cm)", cEsqCtrl)),
-                            const SizedBox(width: 12),
-                            Expanded(child: _buildFormInput("Coxa Dir (cm)", cDirCtrl)),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            Expanded(child: _buildFormInput("Pant. Esq (cm)", pEsqCtrl)),
-                            const SizedBox(width: 12),
-                            Expanded(child: _buildFormInput("Pant. Dir (cm)", pDirCtrl)),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      final m = BodyMeasurement(
-                        id: "med-${DateTime.now().millisecondsSinceEpoch}",
-                        date: dateStr,
-                        peso: _parseDouble(weightCtrl.text),
-                        gordura: _parseDouble(fatCtrl.text),
-                        pescoco: _parseDouble(neckCtrl.text),
-                        ombros: _parseDouble(shouldersCtrl.text),
-                        peito: _parseDouble(chestCtrl.text),
-                        cintura: _parseDouble(waistCtrl.text),
-                        abdomen: _parseDouble(abdomenCtrl.text),
-                        quadril: _parseDouble(hipsCtrl.text),
-                        bracoEsq: _parseDouble(bEsqCtrl.text),
-                        bracoDir: _parseDouble(bDirCtrl.text),
-                        coxaEsq: _parseDouble(cEsqCtrl.text),
-                        coxaDir: _parseDouble(cDirCtrl.text),
-                        panturrilhaEsq: _parseDouble(pEsqCtrl.text),
-                        panturrilhaDir: _parseDouble(pDirCtrl.text),
-                      );
-                      provider.addMeasurement(m);
-                      Navigator.pop(bottomSheetCtx);
-                      setState(() {});
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: widget.accentColor,
-                      foregroundColor: Colors.black,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      elevation: 0,
-                    ),
-                    child: const Text("Registrar", style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+  void _openAddMeasurementDialog(BuildContext context, TrackerProvider provider,
+      BodyMeasurement? lastRef) {
+    MeasurementFormSheet.show(
+      context,
+      accentColor: widget.accentColor,
+      lastReference: lastRef,
+      onSave: (m) {
+        provider.addMeasurement(m);
+        if (mounted) setState(() {});
+      },
     );
   }
 
-  void _openEditMeasurementDialog(BuildContext context, TrackerProvider provider, BodyMeasurement measurement) {
-    String valStr(double val) => val == 0.0 ? "" : val.toString();
-
-    final weightCtrl = TextEditingController(text: valStr(measurement.peso));
-    final fatCtrl = TextEditingController(text: valStr(measurement.gordura));
-    final neckCtrl = TextEditingController(text: valStr(measurement.pescoco));
-    final shouldersCtrl = TextEditingController(text: valStr(measurement.ombros));
-    final chestCtrl = TextEditingController(text: valStr(measurement.peito));
-    final waistCtrl = TextEditingController(text: valStr(measurement.cintura));
-    final abdomenCtrl = TextEditingController(text: valStr(measurement.abdomen));
-    final hipsCtrl = TextEditingController(text: valStr(measurement.quadril));
-    final bEsqCtrl = TextEditingController(text: valStr(measurement.bracoEsq));
-    final bDirCtrl = TextEditingController(text: valStr(measurement.bracoDir));
-    final cEsqCtrl = TextEditingController(text: valStr(measurement.coxaEsq));
-    final cDirCtrl = TextEditingController(text: valStr(measurement.coxaDir));
-    final pEsqCtrl = TextEditingController(text: valStr(measurement.panturrilhaEsq));
-    final pDirCtrl = TextEditingController(text: valStr(measurement.panturrilhaDir));
-
-    final dateCtrl = TextEditingController(text: measurement.date);
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (bottomSheetCtx) => GestureDetector(
-        onTap: () => FocusScope.of(context).unfocus(),
-        child: Container(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(bottomSheetCtx).viewInsets.bottom,
-          ),
-          decoration: BoxDecoration(
-            color: const Color(0xFF141414).withOpacity(0.95),
-            border: Border(top: BorderSide(color: Colors.white.withOpacity(0.1))),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 24),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      "Editar Medidas",
-                      style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)), fontWeight: FontWeight.w800, fontSize: 20),
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.close_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)), size: 22),
-                      onPressed: () => Navigator.pop(bottomSheetCtx),
-                      style: IconButton.styleFrom(
-                        backgroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08),
-                        padding: const EdgeInsets.all(6),
-                        minimumSize: const Size(36, 36),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _buildFormInput("Data (AAAA-MM-DD)", dateCtrl),
-                        _buildFormInput("Peso (kg)", weightCtrl),
-                        _buildFormInput("Gordura (%)", fatCtrl),
-                        _buildFormInput("Pescoço (cm)", neckCtrl),
-                        _buildFormInput("Ombros (cm)", shouldersCtrl),
-                        _buildFormInput("Peito (cm)", chestCtrl),
-                        _buildFormInput("Cintura (cm)", waistCtrl),
-                        _buildFormInput("Abdômen (cm)", abdomenCtrl),
-                        _buildFormInput("Quadril (cm)", hipsCtrl),
-                        Row(
-                          children: [
-                            Expanded(child: _buildFormInput("Braço Esq (cm)", bEsqCtrl)),
-                            const SizedBox(width: 12),
-                            Expanded(child: _buildFormInput("Braço Dir (cm)", bDirCtrl)),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            Expanded(child: _buildFormInput("Coxa Esq (cm)", cEsqCtrl)),
-                            const SizedBox(width: 12),
-                            Expanded(child: _buildFormInput("Coxa Dir (cm)", cDirCtrl)),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            Expanded(child: _buildFormInput("Pant. Esq (cm)", pEsqCtrl)),
-                            const SizedBox(width: 12),
-                            Expanded(child: _buildFormInput("Pant. Dir (cm)", pDirCtrl)),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      final m = BodyMeasurement(
-                        id: measurement.id,
-                        date: dateCtrl.text.trim().isNotEmpty ? dateCtrl.text.trim() : measurement.date,
-                        peso: _parseDouble(weightCtrl.text),
-                        gordura: _parseDouble(fatCtrl.text),
-                        pescoco: _parseDouble(neckCtrl.text),
-                        ombros: _parseDouble(shouldersCtrl.text),
-                        peito: _parseDouble(chestCtrl.text),
-                        cintura: _parseDouble(waistCtrl.text),
-                        abdomen: _parseDouble(abdomenCtrl.text),
-                        quadril: _parseDouble(hipsCtrl.text),
-                        bracoEsq: _parseDouble(bEsqCtrl.text),
-                        bracoDir: _parseDouble(bDirCtrl.text),
-                        coxaEsq: _parseDouble(cEsqCtrl.text),
-                        coxaDir: _parseDouble(cDirCtrl.text),
-                        panturrilhaEsq: _parseDouble(pEsqCtrl.text),
-                        panturrilhaDir: _parseDouble(pDirCtrl.text),
-                      );
-                      provider.updateMeasurement(m);
-                      Navigator.pop(bottomSheetCtx);
-                      setState(() {});
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: widget.accentColor,
-                      foregroundColor: Colors.black,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      elevation: 0,
-                    ),
-                    child: const Text("Salvar Mudanças", style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  double _parseDouble(String value) {
-    // Replace comma with point for decimal parsing (Brazilian locale support)
-    final normalized = value.trim().replaceAll(',', '.');
-    return double.tryParse(normalized) ?? 0.0;
-  }
-
-  Widget _buildFormInput(String label, TextEditingController ctrl) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: TextField(
-        controller: ctrl,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)), fontSize: 13),
-        decoration: InputDecoration(
-          filled: true,
-          fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.05),
-          labelText: label,
-          labelStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)), fontSize: 12),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          isDense: true,
-        ),
-      ),
+  void _openEditMeasurementDialog(
+      BuildContext context,
+      TrackerProvider provider,
+      BodyMeasurement measurement,
+      BodyMeasurement? prevRef) {
+    MeasurementFormSheet.show(
+      context,
+      accentColor: widget.accentColor,
+      existing: measurement,
+      lastReference: prevRef,
+      onSave: (m) {
+        provider.updateMeasurement(m);
+        if (mounted) setState(() {});
+      },
     );
   }
 }
