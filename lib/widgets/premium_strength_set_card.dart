@@ -297,21 +297,6 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
         default: return "Normal";
       }
     }
-    void cycleType() {
-      if (widget.onTypeChanged == null) {
-        return;
-      }
-      HapticFeedback.selectionClick();
-      if (currentType == 'N') {
-        widget.onTypeChanged!('W');
-      } else if (currentType == 'W') {
-        widget.onTypeChanged!('D');
-      } else if (currentType == 'D') {
-        widget.onTypeChanged!('A');
-      } else {
-        widget.onTypeChanged!('N');
-      }
-    }
 
     final reps = (widget.ex.repsPerSet != null &&
             widget.setIndex < widget.ex.repsPerSet!.length)
@@ -411,20 +396,91 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                             ),
                           ),
                           const SizedBox(width: 6),
-                          GestureDetector(
-                            onTap: cycleType,
+                          PopupMenuButton<String>(
+                            enabled: widget.onTypeChanged != null,
+                            position: PopupMenuPosition.under,
+                            offset: const Offset(0, 4),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              side: BorderSide(
+                                color: (isDark ? Colors.white : Colors.black)
+                                    .withOpacity(0.1),
+                              ),
+                            ),
+                            color: isDark
+                                ? const Color(0xFF222226)
+                                : Colors.white,
+                            onSelected: (selectedType) {
+                              if (widget.onTypeChanged == null) return;
+                              HapticFeedback.selectionClick();
+                              widget.onTypeChanged!(selectedType);
+                            },
+                            itemBuilder: (ctx) {
+                              const types = ['N', 'W', 'D', 'A'];
+                              return types.map((t) {
+                                final isSel = currentType == t;
+                                final tColor = t == 'N'
+                                    ? (isDark
+                                        ? Colors.white70
+                                        : const Color(0xFF1C1C1E))
+                                    : getTypeColor(t);
+                                return PopupMenuItem<String>(
+                                  value: t,
+                                  height: 40,
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 8,
+                                        height: 8,
+                                        decoration: BoxDecoration(
+                                          color: t == 'N'
+                                              ? (isDark
+                                                  ? Colors.white38
+                                                  : const Color(0xFF8E8E93))
+                                              : tColor,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          getTypeLabel(t),
+                                          style: TextStyle(
+                                            color: tColor,
+                                            fontSize: 13,
+                                            fontWeight: isSel
+                                                ? FontWeight.w900
+                                                : FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                      if (isSel)
+                                        Icon(
+                                          Icons.check_rounded,
+                                          size: 16,
+                                          color: widget.accentColor,
+                                        ),
+                                    ],
+                                  ),
+                                );
+                              }).toList();
+                            },
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
                                 color: currentType == 'N'
-                                    ? (isDark ? Colors.white : Colors.black).withOpacity(0.06)
-                                    : getTypeColor(currentType).withOpacity(0.14),
+                                    ? (isDark ? Colors.white : Colors.black)
+                                        .withOpacity(0.06)
+                                    : getTypeColor(currentType)
+                                        .withOpacity(0.14),
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
                                   color: currentType == 'N'
-                                      ? (isDark ? Colors.white : Colors.black).withOpacity(0.1)
-                                      : getTypeColor(currentType).withOpacity(0.45),
+                                      ? (isDark ? Colors.white : Colors.black)
+                                          .withOpacity(0.1)
+                                      : getTypeColor(currentType)
+                                          .withOpacity(0.45),
                                 ),
                               ),
                               child: Text(
@@ -433,7 +489,9 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                                     : "${getTypeLabel(currentType).toUpperCase()} ▾",
                                 style: TextStyle(
                                   color: currentType == 'N'
-                                      ? (isDark ? Colors.white70 : const Color(0xFF48484A))
+                                      ? (isDark
+                                          ? Colors.white70
+                                          : const Color(0xFF48484A))
                                       : getTypeColor(currentType),
                                   fontWeight: FontWeight.w800,
                                   fontSize: 9.5,
@@ -1664,12 +1722,80 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                   width: 1.5,
                 ),
               ),
-            ) : GestureDetector(
-              onTap: cycleType,
+            ) : PopupMenuButton<String>(
+              enabled: widget.onTypeChanged != null,
+              position: PopupMenuPosition.under,
+              offset: const Offset(0, 4),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: (isDark ? Colors.white : Colors.black)
+                      .withOpacity(0.1),
+                ),
+              ),
+              color: isDark ? const Color(0xFF222226) : Colors.white,
+              onSelected: (selectedType) {
+                if (widget.onTypeChanged == null) return;
+                HapticFeedback.selectionClick();
+                widget.onTypeChanged!(selectedType);
+              },
+              itemBuilder: (ctx) {
+                const types = ['N', 'W', 'D', 'A'];
+                return types.map((t) {
+                  final isSel = currentType == t;
+                  final tColor = t == 'N'
+                      ? (isDark ? Colors.white70 : const Color(0xFF1C1C1E))
+                      : getTypeColor(t);
+                  return PopupMenuItem<String>(
+                    value: t,
+                    height: 40,
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: t == 'N'
+                                ? (isDark
+                                    ? Colors.white38
+                                    : const Color(0xFF8E8E93))
+                                : tColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            getTypeLabel(t),
+                            style: TextStyle(
+                              color: tColor,
+                              fontSize: 13,
+                              fontWeight:
+                                  isSel ? FontWeight.w900 : FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (isSel)
+                          Icon(
+                            Icons.check_rounded,
+                            size: 16,
+                            color: widget.accentColor,
+                          ),
+                      ],
+                    ),
+                  );
+                }).toList();
+              },
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(color: getTypeColor(currentType).withOpacity(0.18), borderRadius: BorderRadius.circular(5)),
-                child: Text(pendingBadgeChar, style: TextStyle(color: getTypeColor(currentType), fontWeight: FontWeight.w900, fontSize: 10)),
+                decoration: BoxDecoration(
+                    color: getTypeColor(currentType).withOpacity(0.18),
+                    borderRadius: BorderRadius.circular(5)),
+                child: Text(pendingBadgeChar,
+                    style: TextStyle(
+                        color: getTypeColor(currentType),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 10)),
               ),
             ),
             const SizedBox(width: 10),
