@@ -32,6 +32,7 @@ import 'notification_settings_dialog.dart';
 import 'app_tutorial_screen.dart';
 import 'badges_screen.dart';
 import '../services/badges_service.dart';
+import '../widgets/free_workout_sheet.dart';
 
 class WorkoutScreen extends StatefulWidget {
   const WorkoutScreen({super.key});
@@ -999,19 +1000,20 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           label: "Treino Livre",
           highlight: true,
           onTap: () {
-            final emptyRoutine = Routine(
-              id: "free-${const Uuid().v4()}",
-              name: "Treino Livre",
-              defaultRest: 60,
-              exercises: [],
-            );
-            WorkoutStarter.startWithCountdown(
+            FreeWorkoutSheet.show(
               context,
-              provider,
-              emptyRoutine,
-              WorkoutRecovery(
-                  sleepOk: SleepQuality.okay, pain: [], warmUpDone: false),
-              false,
+              provider: provider,
+              accentColor: accentColor,
+              onStart: (routine) {
+                WorkoutStarter.startWithCountdown(
+                  context,
+                  provider,
+                  routine,
+                  WorkoutRecovery(
+                      sleepOk: SleepQuality.okay, pain: [], warmUpDone: false),
+                  false,
+                );
+              },
             );
           },
         ),
@@ -2300,21 +2302,28 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                       ),
                       TextButton.icon(
                         onPressed: () {
-                          final emptyRoutine = Routine(
-                            id: "free-${const Uuid().v4()}",
-                            name: "Treino Livre",
-                            defaultRest: 60,
-                            exercises: [],
+                          final accent = ThemeUtils.getAdaptiveColor(
+                            provider.currentProfile?.colorAccent ?? 'Branco',
+                            isDark:
+                                Theme.of(context).brightness == Brightness.dark,
                           );
-                          WorkoutStarter.startWithCountdown(
-                              context,
-                              provider,
-                              emptyRoutine,
-                              WorkoutRecovery(
-                                  sleepOk: SleepQuality.okay,
-                                  pain: [],
-                                  warmUpDone: false),
-                              false);
+                          FreeWorkoutSheet.show(
+                            context,
+                            provider: provider,
+                            accentColor: accent,
+                            onStart: (routine) {
+                              WorkoutStarter.startWithCountdown(
+                                context,
+                                provider,
+                                routine,
+                                WorkoutRecovery(
+                                    sleepOk: SleepQuality.okay,
+                                    pain: [],
+                                    warmUpDone: false),
+                                false,
+                              );
+                            },
+                          );
                         },
                         icon: Icon(Icons.add,
                             color: context.textPrimary, size: 16),
