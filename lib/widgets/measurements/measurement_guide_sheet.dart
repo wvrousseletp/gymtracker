@@ -21,10 +21,12 @@ class BodyTapeSilhouette extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bounds = _BodyTapePainter.getBodyBounds();
+    final ratio = bounds.width / bounds.height;
     return SizedBox(
       height: height,
       child: AspectRatio(
-        aspectRatio: 660.1 / 1146.4,
+        aspectRatio: ratio,
         child: CustomPaint(
           painter: _BodyTapePainter(
             activeItem: activeItem,
@@ -43,6 +45,22 @@ class _BodyTapePainter extends CustomPainter {
   final bool showTorsoComparison;
   final Color accentColor;
   final bool isDark;
+
+  static Rect? _cachedBounds;
+  static Rect getBodyBounds() {
+    if (_cachedBounds != null) return _cachedBounds!;
+    Rect? union;
+    for (final muscle in AnatomyPaths.front) {
+      for (final p in muscle.paths) {
+        final b = p.getBounds();
+        if (b.isEmpty) continue;
+        union = union == null ? b : union.expandToInclude(b);
+      }
+    }
+    _cachedBounds =
+        (union ?? const Rect.fromLTWH(40, 90, 620, 1280)).inflate(18);
+    return _cachedBounds!;
+  }
 
   _BodyTapePainter({
     required this.activeItem,
@@ -81,13 +99,18 @@ class _BodyTapePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const double baseW = 660.1;
-    const double baseH = 1146.4;
-    final double scaleX = size.width / baseW;
-    final double scaleY = size.height / baseH;
+    final bounds = getBodyBounds();
+    final scale = (size.width / bounds.width < size.height / bounds.height)
+        ? size.width / bounds.width
+        : size.height / bounds.height;
+
+    final offsetX = (size.width - bounds.width * scale) / 2;
+    final offsetY = (size.height - bounds.height * scale) / 2;
 
     canvas.save();
-    canvas.scale(scaleX, scaleY);
+    canvas.translate(offsetX, offsetY);
+    canvas.scale(scale, scale);
+    canvas.translate(-bounds.left, -bounds.top);
 
     final baseFill =
         isDark ? const Color(0xFF2C2C2E) : const Color(0xFFD8D8DE);
@@ -109,8 +132,8 @@ class _BodyTapePainter extends CustomPainter {
           c = const Color(0xFF10B981).withOpacity(0.55);
         } else if (muscle.slug == 'abs') {
           c = Colors.orangeAccent.withOpacity(0.65);
-        } else if (muscle.slug == 'gluteal') {
-          c = Colors.purpleAccent.withOpacity(0.55);
+        } else if (muscle.slug == 'adductors') {
+          c = Colors.purpleAccent.withOpacity(0.45);
         }
       } else if (slugs.contains(muscle.slug)) {
         c = accentColor.withOpacity(0.75);
@@ -123,36 +146,37 @@ class _BodyTapePainter extends CustomPainter {
       }
     }
 
+    final centerX = bounds.center.dx;
     if (showTorsoComparison) {
       // 3 linhas coloridas no tronco: Cintura (verde), Abdômen (laranja), Quadril (roxo)
-      _drawDashedLine(canvas, baseH * 0.375, 165, 495, const Color(0xFF10B981),
+      _drawDashedLine(canvas, bounds.top + bounds.height * 0.345,
+          centerX - 135, centerX + 135, const Color(0xFF10B981),
           strokeWidth: 12);
-      _drawDashedLine(canvas, baseH * 0.435, 155, 505, Colors.orangeAccent,
+      _drawDashedLine(canvas, bounds.top + bounds.height * 0.395,
+          centerX - 140, centerX + 140, Colors.orangeAccent,
           strokeWidth: 12);
-      _drawDashedLine(canvas, baseH * 0.505, 145, 515, Colors.purpleAccent,
+      _drawDashedLine(canvas, bounds.top + bounds.height * 0.460,
+          centerX - 150, centerX + 150, Colors.purpleAccent,
           strokeWidth: 12);
     } else if (activeItem?.lineYFraction != null) {
-      final y = baseH * activeItem!.lineYFraction!;
-      double startX = 110;
-      double endX = 550;
+      final y = bounds.top + bounds.height * activeItem!.lineYFraction!;
+      double startX = centerX - 150;
+      double endX = centerX + 150;
       if (activeItem!.key == 'pescoco') {
-        startX = 235;
-        endX = 425;
+        startX = centerX - 75;
+        endX = centerX + 75;
       } else if (activeItem!.key == 'ombros') {
-        startX = 80;
-        endX = 580;
+        startX = centerX - 220;
+        endX = centerX + 220;
       } else if (activeItem!.key == 'braco') {
-        startX = 460;
-        endX = 615;
+        startX = centerX + 120;
+        endX = centerX + 245;
       } else if (activeItem!.key == 'coxa') {
-        startX = 335;
-        endX = 515;
+        startX = centerX + 10;
+        endX = centerX + 160;
       } else if (activeItem!.key == 'panturrilha') {
-        startX = 350;
-        endX = 500;
-      } else {
-        startX = 145;
-        endX = 515;
+        startX = centerX + 20;
+        endX = centerX + 150;
       }
       final lineColor =
           activeItem!.isContracted ? Colors.orangeAccent : accentColor;

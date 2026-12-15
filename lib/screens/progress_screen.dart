@@ -2648,22 +2648,40 @@ class _MedidasTabState extends State<MedidasTab> {
                         "Quadril", "${m.quadril} cm",
                         delta: _computeDelta(m.quadril, prevM?.quadril, "cm")));
                   }
+                  String fmt(double v) => v % 1 == 0
+                      ? v.toInt().toString()
+                      : v.toStringAsFixed(1);
+
                   if (m.bracoDir > 0 || m.bracoEsq > 0) {
+                    final curr = m.bracoDir > 0 ? m.bracoDir : m.bracoEsq;
+                    final prev = prevM == null
+                        ? null
+                        : (prevM.bracoDir > 0 ? prevM.bracoDir : prevM.bracoEsq);
                     cells.add(_buildMeasurementCell(
-                        "Braço D/E", "${m.bracoDir}/${m.bracoEsq} cm",
-                        delta:
-                            _computeDelta(m.bracoDir, prevM?.bracoDir, "cm")));
+                        "Braço D/E", "${fmt(m.bracoDir)}/${fmt(m.bracoEsq)} cm",
+                        delta: _computeDelta(curr, prev, "cm")));
                   }
                   if (m.coxaDir > 0 || m.coxaEsq > 0) {
+                    final curr = m.coxaDir > 0 ? m.coxaDir : m.coxaEsq;
+                    final prev = prevM == null
+                        ? null
+                        : (prevM.coxaDir > 0 ? prevM.coxaDir : prevM.coxaEsq);
                     cells.add(_buildMeasurementCell(
-                        "Coxa D/E", "${m.coxaDir}/${m.coxaEsq} cm",
-                        delta: _computeDelta(m.coxaDir, prevM?.coxaDir, "cm")));
+                        "Coxa D/E", "${fmt(m.coxaDir)}/${fmt(m.coxaEsq)} cm",
+                        delta: _computeDelta(curr, prev, "cm")));
                   }
                   if (m.panturrilhaDir > 0 || m.panturrilhaEsq > 0) {
+                    final curr = m.panturrilhaDir > 0
+                        ? m.panturrilhaDir
+                        : m.panturrilhaEsq;
+                    final prev = prevM == null
+                        ? null
+                        : (prevM.panturrilhaDir > 0
+                            ? prevM.panturrilhaDir
+                            : prevM.panturrilhaEsq);
                     cells.add(_buildMeasurementCell("Pant. D/E",
-                        "${m.panturrilhaDir}/${m.panturrilhaEsq} cm",
-                        delta: _computeDelta(
-                            m.panturrilhaDir, prevM?.panturrilhaDir, "cm")));
+                        "${fmt(m.panturrilhaDir)}/${fmt(m.panturrilhaEsq)} cm",
+                        delta: _computeDelta(curr, prev, "cm")));
                   }
 
                   return Container(
@@ -2704,8 +2722,52 @@ class _MedidasTabState extends State<MedidasTab> {
                                         color: Colors.redAccent, size: 16),
                                     padding: EdgeInsets.zero,
                                     constraints: const BoxConstraints(),
-                                    onPressed: () {
-                                      provider.deleteMeasurement(m.id);
+                                    onPressed: () async {
+                                      final confirm = await showDialog<bool>(
+                                        context: context,
+                                        builder: (dCtx) => AlertDialog(
+                                          backgroundColor: isDark
+                                              ? const Color(0xFF1C1C1E)
+                                              : Colors.white,
+                                          shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(16)),
+                                          title: Text(
+                                            "Excluir medição?",
+                                            style: TextStyle(
+                                              color: textPrimary,
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                          content: Text(
+                                            "Deseja remover o registro de ${_formatMedidaDate(m.date)}?",
+                                            style: TextStyle(
+                                                color: muted, fontSize: 13),
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(dCtx, false),
+                                              child: const Text("Cancelar"),
+                                            ),
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(dCtx, true),
+                                              child: const Text(
+                                                "Excluir",
+                                                style: TextStyle(
+                                                    color: Colors.redAccent,
+                                                    fontWeight:
+                                                        FontWeight.w800),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (confirm == true) {
+                                        provider.deleteMeasurement(m.id);
+                                      }
                                     },
                                   ),
                                 ],
@@ -2722,12 +2784,21 @@ class _MedidasTabState extends State<MedidasTab> {
                                   fontStyle: FontStyle.italic),
                             )
                           else
-                            GridView.count(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              crossAxisCount: 3,
-                              childAspectRatio: 1.9,
-                              children: cells,
+                            LayoutBuilder(
+                              builder: (ctx, constraints) {
+                                final colWidth =
+                                    (constraints.maxWidth - 16) / 3;
+                                return Wrap(
+                                  spacing: 8,
+                                  runSpacing: 10,
+                                  children: cells
+                                      .map((cell) => SizedBox(
+                                            width: colWidth,
+                                            child: cell,
+                                          ))
+                                      .toList(),
+                                );
+                              },
                             ),
                         ],
                       ),

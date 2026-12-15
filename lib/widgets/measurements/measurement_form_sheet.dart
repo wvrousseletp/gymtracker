@@ -68,6 +68,7 @@ class _MeasurementFormSheetState extends State<MeasurementFormSheet> {
 
   double? _savedHeightCm;
   bool _isMale = true;
+  String? _feedbackMsg;
 
   static const List<String> _guidedOrder = [
     'peso',
@@ -86,8 +87,10 @@ class _MeasurementFormSheetState extends State<MeasurementFormSheet> {
   @override
   void initState() {
     super.initState();
-    String valStr(double? val) =>
-        (val == null || val == 0.0) ? '' : val.toString();
+    String valStr(double? val) {
+      if (val == null || val == 0.0) return '';
+      return val % 1 == 0 ? val.toInt().toString() : val.toString();
+    }
     final e = widget.existing;
     _weightCtrl = TextEditingController(text: valStr(e?.peso));
     _fatCtrl = TextEditingController(text: valStr(e?.gordura));
@@ -179,119 +182,128 @@ class _MeasurementFormSheetState extends State<MeasurementFormSheet> {
     }
   }
 
-  Future<void> _estimateBodyFat() async {
-    double neck = _parseDouble(_neckCtrl.text);
-    double abdomen = _parseDouble(_abdomenCtrl.text);
-    double waist = _parseDouble(_waistCtrl.text);
-    double hips = _parseDouble(_hipsCtrl.text);
-
-    // Se ainda não salvou altura, pergunta em um modal rapidinho
+  Future<bool> _openNavyProfileDialog() async {
     double? heightCm = _savedHeightCm;
     bool isMale = _isMale;
-
-    if (heightCm == null || heightCm < 120) {
-      final hCtrl = TextEditingController(
-          text: heightCm != null ? heightCm.toStringAsFixed(0) : '');
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dCtx) {
-          final isDark = Theme.of(dCtx).brightness == Brightness.dark;
-          final textPrimary =
-              isDark ? Colors.white : const Color(0xFF1C1C1E);
-          bool localMale = isMale;
-          return StatefulBuilder(
-            builder: (ctx, setDState) => AlertDialog(
-              backgroundColor:
-                  isDark ? const Color(0xFF1C1C1E) : Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18)),
-              title: Text(
-                "Estimar % de Gordura",
-                style: TextStyle(
-                    color: textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900),
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    "Usamos o método da Marinha Americana (Pescoço + Cintura/Abdômen + Altura).",
-                    style: TextStyle(
-                      color: isDark ? Colors.white60 : const Color(0xFF6E6E73),
-                      fontSize: 12,
-                    ),
+    final hCtrl = TextEditingController(
+        text: heightCm != null ? heightCm.toStringAsFixed(0) : '');
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) {
+        final isDark = Theme.of(dCtx).brightness == Brightness.dark;
+        final textPrimary =
+            isDark ? Colors.white : const Color(0xFF1C1C1E);
+        bool localMale = isMale;
+        return StatefulBuilder(
+          builder: (ctx, setDState) => AlertDialog(
+            backgroundColor:
+                isDark ? const Color(0xFF1C1C1E) : Colors.white,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18)),
+            title: Text(
+              "Estimar % de Gordura",
+              style: TextStyle(
+                  color: textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "Usamos o método da Marinha Americana (Pescoço + Cintura/Abdômen + Altura).",
+                  style: TextStyle(
+                    color: isDark ? Colors.white60 : const Color(0xFF6E6E73),
+                    fontSize: 12,
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ChoiceChip(
-                          label: const Text("Masculino"),
-                          selected: localMale,
-                          onSelected: (_) => setDState(() => localMale = true),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: ChoiceChip(
-                          label: const Text("Feminino"),
-                          selected: !localMale,
-                          onSelected: (_) => setDState(() => localMale = false),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: hCtrl,
-                    keyboardType: TextInputType.number,
-                    autofocus: true,
-                    style: TextStyle(color: textPrimary),
-                    decoration: const InputDecoration(
-                      labelText: "Sua altura (cm) — ex.: 178",
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dCtx, false),
-                  child: const Text("Cancelar"),
                 ),
-                ElevatedButton(
-                  onPressed: () {
-                    isMale = localMale;
-                    heightCm = _parseDouble(hCtrl.text);
-                    Navigator.pop(dCtx, true);
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: widget.accentColor,
-                    foregroundColor: widget.accentColor.computeLuminance() > 0.5
-                        ? Colors.black
-                        : Colors.white,
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ChoiceChip(
+                        label: const Text("Masculino"),
+                        selected: localMale,
+                        onSelected: (_) => setDState(() => localMale = true),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ChoiceChip(
+                        label: const Text("Feminino"),
+                        selected: !localMale,
+                        onSelected: (_) => setDState(() => localMale = false),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: hCtrl,
+                  keyboardType: TextInputType.number,
+                  autofocus: true,
+                  style: TextStyle(color: textPrimary),
+                  decoration: const InputDecoration(
+                    labelText: "Sua altura (cm) — ex.: 178",
+                    border: OutlineInputBorder(),
                   ),
-                  child: const Text("Calcular"),
                 ),
               ],
             ),
-          );
-        },
-      );
-      if (confirmed != true || heightCm == null || heightCm! < 120) return;
-
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setDouble(_heightPrefsKey, heightCm!);
-      await prefs.setString(_sexPrefsKey, isMale ? 'M' : 'F');
-      if (mounted) {
-        setState(() {
-          _savedHeightCm = heightCm;
-          _isMale = isMale;
-        });
-      }
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dCtx, false),
+                child: const Text("Cancelar"),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  isMale = localMale;
+                  heightCm = _parseDouble(hCtrl.text);
+                  Navigator.pop(dCtx, true);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: widget.accentColor,
+                  foregroundColor: widget.accentColor.computeLuminance() > 0.5
+                      ? Colors.black
+                      : Colors.white,
+                ),
+                child: const Text("Salvar"),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    hCtrl.dispose();
+    if (confirmed != true || heightCm == null || heightCm! < 120) {
+      return false;
     }
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_heightPrefsKey, heightCm!);
+    await prefs.setString(_sexPrefsKey, isMale ? 'M' : 'F');
+    if (mounted) {
+      setState(() {
+        _savedHeightCm = heightCm;
+        _isMale = isMale;
+      });
+    }
+    return true;
+  }
+
+  Future<void> _estimateBodyFat({bool forceEditProfile = false}) async {
+    if (forceEditProfile || _savedHeightCm == null || _savedHeightCm! < 120) {
+      final ok = await _openNavyProfileDialog();
+      if (!ok) return;
+    }
+
+    final double heightCm = _savedHeightCm!;
+    final bool isMale = _isMale;
+    final double neck = _parseDouble(_neckCtrl.text);
+    final double abdomen = _parseDouble(_abdomenCtrl.text);
+    final double waist = _parseDouble(_waistCtrl.text);
+    final double hips = _parseDouble(_hipsCtrl.text);
 
     final primaryWaist = isMale
         ? (abdomen > 0 ? abdomen : waist)
@@ -299,7 +311,7 @@ class _MeasurementFormSheetState extends State<MeasurementFormSheet> {
 
     final estimated = MeasurementGuideData.estimateBodyFatNavy(
       isMale: isMale,
-      heightCm: heightCm!,
+      heightCm: heightCm,
       neckCm: neck,
       waistOrAbdomenCm: primaryWaist,
       hipCm: hips,
@@ -308,18 +320,18 @@ class _MeasurementFormSheetState extends State<MeasurementFormSheet> {
     if (estimated == null) {
       if (!mounted) return;
       final needed = isMale
-          ? "Pescoço e Abdômen/Cintura"
+          ? "Pescoço e Abdômen/Cintura (maiores que o pescoço)"
           : "Pescoço, Cintura e Quadril";
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Preencha $needed primeiro para estimar o % de gordura."),
-        ),
-      );
+      setState(() {
+        _feedbackMsg =
+            "Preencha $needed primeiro para estimar o % de gordura.";
+      });
       return;
     }
 
     HapticFeedback.lightImpact();
     setState(() {
+      _feedbackMsg = null;
       _fatCtrl.text = estimated.toStringAsFixed(1);
     });
   }
@@ -343,6 +355,28 @@ class _MeasurementFormSheetState extends State<MeasurementFormSheet> {
       panturrilhaEsq: _parseDouble(_pEsqCtrl.text),
       panturrilhaDir: _parseDouble(_pDirCtrl.text),
     );
+    final hasAnyValue = [
+      m.peso,
+      m.gordura,
+      m.pescoco,
+      m.ombros,
+      m.peito,
+      m.cintura,
+      m.abdomen,
+      m.quadril,
+      m.bracoEsq,
+      m.bracoDir,
+      m.coxaEsq,
+      m.coxaDir,
+      m.panturrilhaEsq,
+      m.panturrilhaDir,
+    ].any((v) => v > 0);
+    if (!hasAnyValue) {
+      setState(() {
+        _feedbackMsg = "Preencha pelo menos uma medida antes de salvar.";
+      });
+      return;
+    }
     widget.onSave(m);
     Navigator.pop(context);
   }
@@ -465,7 +499,10 @@ class _MeasurementFormSheetState extends State<MeasurementFormSheet> {
                         selected: !_isGuidedMode,
                         btnFg: btnFg,
                         muted: muted,
-                        onTap: () => setState(() => _isGuidedMode = false),
+                        onTap: () => setState(() {
+                          _isGuidedMode = false;
+                          _feedbackMsg = null;
+                        }),
                       ),
                       _modeTab(
                         label: "Modo Guiado",
@@ -473,11 +510,49 @@ class _MeasurementFormSheetState extends State<MeasurementFormSheet> {
                         selected: _isGuidedMode,
                         btnFg: btnFg,
                         muted: muted,
-                        onTap: () => setState(() => _isGuidedMode = true),
+                        onTap: () => setState(() {
+                          _isGuidedMode = true;
+                          _feedbackMsg = null;
+                        }),
                       ),
                     ],
                   ),
                 ),
+                if (_feedbackMsg != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.orangeAccent.withOpacity(0.14),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                          color: Colors.orangeAccent.withOpacity(0.45)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.info_outline_rounded,
+                            size: 16, color: Colors.orangeAccent),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _feedbackMsg!,
+                            style: TextStyle(
+                              color: textPrimary,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: () => setState(() => _feedbackMsg = null),
+                          child: Icon(Icons.close_rounded,
+                              size: 15, color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
 
                 // Conteúdo
@@ -615,6 +690,54 @@ class _MeasurementFormSheetState extends State<MeasurementFormSheet> {
     );
   }
 
+  Widget _buildEstimateAction(Color muted) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          onTap: () => _estimateBodyFat(),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: BoxDecoration(
+              color: widget.accentColor.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: widget.accentColor.withOpacity(0.4)),
+            ),
+            child: Text(
+              "Estimar %",
+              style: TextStyle(
+                color: widget.accentColor,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ),
+        if (_savedHeightCm != null && _savedHeightCm! >= 120) ...[
+          const SizedBox(width: 4),
+          GestureDetector(
+            onTap: () => _estimateBodyFat(forceEditProfile: true),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+              decoration: BoxDecoration(
+                color: muted.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                "${_isMale ? 'M' : 'F'}·${_savedHeightCm!.toStringAsFixed(0)}",
+                style: TextStyle(
+                  color: muted,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildQuickFormBody(
     bool isDark,
     Color textPrimary,
@@ -634,27 +757,7 @@ class _MeasurementFormSheetState extends State<MeasurementFormSheet> {
             _fatCtrl,
             guideKey: 'gordura',
             hint: _lastHint(ref?.gordura, '%'),
-            trailingAction: GestureDetector(
-              onTap: _estimateBodyFat,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: widget.accentColor.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(8),
-                  border:
-                      Border.all(color: widget.accentColor.withOpacity(0.4)),
-                ),
-                child: Text(
-                  "Estimar %",
-                  style: TextStyle(
-                    color: widget.accentColor,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ),
+            trailingAction: _buildEstimateAction(muted),
           ),
           _buildInputRow("Pescoço (cm)", _neckCtrl,
               guideKey: 'pescoco', hint: _lastHint(ref?.pescoco, 'cm')),
@@ -724,27 +827,7 @@ class _MeasurementFormSheetState extends State<MeasurementFormSheet> {
             "Gordura (%)",
             _fatCtrl,
             hint: _lastHint(ref?.gordura, '%'),
-            trailingAction: GestureDetector(
-              onTap: _estimateBodyFat,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: widget.accentColor.withOpacity(0.16),
-                  borderRadius: BorderRadius.circular(9),
-                  border:
-                      Border.all(color: widget.accentColor.withOpacity(0.4)),
-                ),
-                child: Text(
-                  "Estimar %",
-                  style: TextStyle(
-                    color: widget.accentColor,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ),
+            trailingAction: _buildEstimateAction(muted),
           );
         case 'pescoco':
           return _buildInputRow("Pescoço (cm)", _neckCtrl,

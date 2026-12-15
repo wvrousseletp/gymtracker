@@ -891,16 +891,19 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
   void addMeasurement(BodyMeasurement record) {
     if (_workoutProvider == null) return;
     _workoutProvider!.addMeasurement(record);
+    notifyListeners();
   }
 
   void deleteMeasurement(String id) {
     if (_workoutProvider == null) return;
     _workoutProvider!.deleteMeasurement(id);
+    notifyListeners();
   }
 
   void updateMeasurement(BodyMeasurement record) {
     if (_workoutProvider == null) return;
     _workoutProvider!.updateMeasurement(record);
+    notifyListeners();
   }
 
   void updateSettings(bool sound, bool vibration, int prepSeconds) {

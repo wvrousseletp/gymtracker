@@ -73,8 +73,8 @@ class MeasurementGuideData {
           'Olhe para frente com os ombros soltos. A fita pode ficar levemente inclinada acompanhando o contorno natural.',
       commonMistake:
           'Tensionar o pescoço ou inclinar a cabeça para baixo para tentar enxergar a fita.',
-      lineYFraction: 0.165,
-      highlightSlugs: ['trapezius'],
+      lineYFraction: 0.160,
+      highlightSlugs: ['neck'],
     ),
     MeasurementGuideItem(
       key: 'ombros',
@@ -88,8 +88,8 @@ class MeasurementGuideData {
           'Braços soltos naturalmente ao lado do corpo, postura ereta e peito relaxado (se possível, peça ajuda para manter a fita nivelada).',
       commonMistake:
           'Encolher os ombros ou abrir demais os braços afastando-os do tronco.',
-      lineYFraction: 0.225,
-      highlightSlugs: ['front-deltoids', 'back-deltoids'],
+      lineYFraction: 0.210,
+      highlightSlugs: ['deltoids'],
     ),
     MeasurementGuideItem(
       key: 'peito',
@@ -103,8 +103,8 @@ class MeasurementGuideData {
           'Mantenha os braços soltos ao lado do corpo e faça a leitura ao final de uma expiração normal.',
       commonMistake:
           'Estufar o peito enchendo os pulmões de ar ou deixar a fita cair nas costas.',
-      lineYFraction: 0.285,
-      highlightSlugs: ['chest', 'lats'],
+      lineYFraction: 0.255,
+      highlightSlugs: ['chest'],
     ),
     MeasurementGuideItem(
       key: 'cintura',
@@ -118,7 +118,7 @@ class MeasurementGuideData {
           'Solte o ar normalmente, mantenha o abdômen relaxado (sem encolher a barriga) e fita bem paralela ao chão.',
       commonMistake:
           'Confundir com o abdômen (no umbigo) ou murchar a barriga durante a leitura.',
-      lineYFraction: 0.375,
+      lineYFraction: 0.345,
       highlightSlugs: ['obliques'],
     ),
     MeasurementGuideItem(
@@ -133,7 +133,7 @@ class MeasurementGuideData {
           'Respiração normal e barriga relaxada. A fita deve ficar horizontal, passando bem sobre o umbigo.',
       commonMistake:
           'Prender a respiração ou medir abaixo do umbigo (linha da calça).',
-      lineYFraction: 0.435,
+      lineYFraction: 0.395,
       highlightSlugs: ['abs'],
     ),
     MeasurementGuideItem(
@@ -148,8 +148,8 @@ class MeasurementGuideData {
           'Fique com os pés juntos e glúteos relaxados. Olhe de lado no espelho para confirmar que a fita passa no ponto mais proeminente.',
       commonMistake:
           'Medir na altura do cós da calça (osso da bacia), que fica acima do ponto real do quadril.',
-      lineYFraction: 0.505,
-      highlightSlugs: ['gluteal'],
+      lineYFraction: 0.460,
+      highlightSlugs: ['abs', 'obliques', 'adductors'],
     ),
     MeasurementGuideItem(
       key: 'braco',
@@ -163,7 +163,7 @@ class MeasurementGuideData {
           'Dobre o braço em 90° (como posando o bíceps), contraia ao máximo e passe a fita no maior volume. Repita nos dois lados.',
       commonMistake:
           'Medir um mês contraído e no outro relaxado — escolha um padrão (recomendado: contraído) e mantenha sempre.',
-      lineYFraction: 0.315,
+      lineYFraction: 0.295,
       highlightSlugs: ['biceps', 'triceps'],
     ),
     MeasurementGuideItem(
@@ -178,8 +178,8 @@ class MeasurementGuideData {
           'Em pé, com o peso distribuído igualmente nas duas pernas e musculatura relaxada. Meça ambos os lados na mesma altura.',
       commonMistake:
           'Apoiar o peso todo em uma perna só ou medir em alturas diferentes entre a coxa direita e a esquerda.',
-      lineYFraction: 0.615,
-      highlightSlugs: ['quadriceps', 'hamstring'],
+      lineYFraction: 0.565,
+      highlightSlugs: ['quadriceps', 'adductors'],
     ),
     MeasurementGuideItem(
       key: 'panturrilha',
@@ -193,8 +193,8 @@ class MeasurementGuideData {
           'Em pé, pés apoiados no chão (sem ficar na ponta dos pés), peso distribuído igualmente. Deslize a fita até achar o maior ponto.',
       commonMistake:
           'Ficar na ponta dos pés (contraído) ou medir sentado com a perna dobrada.',
-      lineYFraction: 0.805,
-      highlightSlugs: ['calves'],
+      lineYFraction: 0.785,
+      highlightSlugs: ['calves', 'tibialis'],
     ),
   ];
 

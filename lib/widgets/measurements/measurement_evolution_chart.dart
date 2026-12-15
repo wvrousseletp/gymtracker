@@ -239,9 +239,11 @@ class _MeasurementEvolutionChartState extends State<MeasurementEvolutionChart> {
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 36,
+                      reservedSize: 38,
                       getTitlesWidget: (val, _) => Text(
-                        val.toStringAsFixed(0),
+                        (maxVal - minVal) < 4
+                            ? val.toStringAsFixed(1)
+                            : val.toStringAsFixed(0),
                         style: TextStyle(color: muted, fontSize: 9.5),
                       ),
                     ),
@@ -251,6 +253,9 @@ class _MeasurementEvolutionChartState extends State<MeasurementEvolutionChart> {
                       showTitles: true,
                       interval: (points.length / 4).ceilToDouble().clamp(1, 10),
                       getTitlesWidget: (val, _) {
+                        if (val != val.roundToDouble()) {
+                          return const SizedBox.shrink();
+                        }
                         final idx = val.toInt();
                         if (idx < 0 || idx >= points.length) {
                           return const SizedBox.shrink();
