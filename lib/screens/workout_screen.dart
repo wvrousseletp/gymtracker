@@ -1022,16 +1022,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           actionPill(
             icon: Icons.replay_rounded,
             label: "Repetir",
-            onTap: () {
-              WorkoutStarter.startWithCountdown(
-                context,
-                provider,
-                lastRoutine,
-                WorkoutRecovery(
-                    sleepOk: SleepQuality.okay, pain: [], warmUpDone: false),
-                false,
-              );
-            },
+            onTap: () => _startRoutineWithPendingCheck(
+                context, provider, lastRoutine),
           ),
           const SizedBox(width: 8),
         ],
@@ -1518,6 +1510,153 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     );
   }
 
+  int _findMatchingPostponedIndex(WorkoutProvider provider, Routine routine) {
+    final targetName = routine.name.trim().toLowerCase();
+    final byName = provider.postponedWorkouts.indexWhere(
+      (p) => p.name.trim().toLowerCase() == targetName,
+    );
+    if (byName != -1) return byName;
+
+    if (routine.exercises.isEmpty) return -1;
+    final libById = {for (final l in provider.library) l.id: l.name.trim().toLowerCase()};
+    final routineExNames = routine.exercises
+        .map((e) => libById[e.exerciseId] ?? '')
+        .where((n) => n.isNotEmpty)
+        .toSet();
+    if (routineExNames.isEmpty) return -1;
+    final minOverlap =
+        (routineExNames.length / 2).ceil().clamp(1, routineExNames.length);
+    for (int i = 0; i < provider.postponedWorkouts.length; i++) {
+      final pExNames = provider.postponedWorkouts[i].exercises
+          .map((e) => e.name.trim().toLowerCase())
+          .where((n) => n.isNotEmpty)
+          .toSet();
+      final overlap = routineExNames.intersection(pExNames).length;
+      if (overlap >= minOverlap && pExNames.length >= minOverlap) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  void _resumePostponedAt(WorkoutProvider provider, int index) {
+    if (provider.activeWorkout != null) {
+      provider.postponeActiveWorkout();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        provider.resumePostponedWorkout(index);
+      });
+    } else {
+      provider.resumePostponedWorkout(index);
+    }
+  }
+
+  Future<void> _startRoutineWithPendingCheck(
+    BuildContext context,
+    WorkoutProvider provider,
+    Routine routine, {
+    int? knownPendingIdx,
+  }) async {
+    final pendingIdx =
+        knownPendingIdx ?? _findMatchingPostponedIndex(provider, routine);
+
+    void startFresh() {
+      if (provider.activeWorkout != null) {
+        _promptPostponeOrCreateWorkout(context, provider, () {
+          WorkoutStarter.startWithCountdown(
+            context,
+            provider,
+            routine,
+            WorkoutRecovery(
+                sleepOk: SleepQuality.okay, pain: [], warmUpDone: false),
+            false,
+          );
+        });
+      } else {
+        WorkoutStarter.startWithCountdown(
+          context,
+          provider,
+          routine,
+          WorkoutRecovery(
+              sleepOk: SleepQuality.okay, pain: [], warmUpDone: false),
+          false,
+        );
+      }
+    }
+
+    if (pendingIdx == -1 || pendingIdx >= provider.postponedWorkouts.length) {
+      startFresh();
+      return;
+    }
+
+    final pending = provider.postponedWorkouts[pendingIdx];
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = isDark ? Colors.white : const Color(0xFF1C1C1E);
+    final muted = isDark ? Colors.white60 : const Color(0xFF6E6E73);
+    final accent = ThemeUtils.getAdaptiveColor(
+      provider.currentProfile?.colorAccent ?? 'Branco',
+      isDark: isDark,
+    );
+    final ctaFg = accent.computeLuminance() > 0.5 ? Colors.black : Colors.white;
+
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text(
+          "Treino pendente encontrado",
+          style: TextStyle(
+            color: textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        content: Text(
+          "Você já tem um treino pendente de \"${pending.name}\" em andamento.\n\nDeseja retomar de onde parou ou descartar o progresso pendente e iniciar do zero?",
+          style: TextStyle(color: muted, fontSize: 13, height: 1.35),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, 'cancel'),
+            child: const Text("Cancelar"),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, 'fresh'),
+            child: const Text(
+              "Iniciar do zero",
+              style: TextStyle(
+                color: Colors.redAccent,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dCtx, 'resume'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: accent,
+              foregroundColor: ctaFg,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text(
+              "Retomar",
+              style: TextStyle(fontWeight: FontWeight.w900),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (!context.mounted) return;
+    if (action == 'resume') {
+      _resumePostponedAt(provider, pendingIdx);
+    } else if (action == 'fresh') {
+      provider.discardPostponedWorkout(pendingIdx);
+      startFresh();
+    }
+  }
+
   Widget _buildIdleView(BuildContext context, WorkoutProvider provider) {
     final todayLabel = _getTodayLabel();
     final plannedRoutineIds = provider.todayPlannedItems;
@@ -1763,95 +1902,119 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               ),
             ),
 
-            // 2. Shimmer & Swipe nos Treinos Adiados
-            ...provider.postponedWorkouts.asMap().entries.map((entry) {
-              final index = entry.key;
-              final postponed = entry.value;
-              return Dismissible(
-                key: ValueKey("postponed-$index-${postponed.name}"),
-                direction: DismissDirection.endToStart,
-                onDismissed: (_) {
-                  provider.discardPostponedWorkout(index);
-                },
-                background: Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.redAccent,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  alignment: Alignment.centerRight,
-                  padding: const EdgeInsets.only(right: 20),
-                  child: const Icon(Icons.delete, color: Colors.white),
-                ),
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    gradient: LinearGradient(
-                      colors: [
-                        accentColor.withOpacity(0.1),
-                        accentColor.withOpacity(0.02),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+            // 2. Shimmer & Swipe nos Treinos Adiados (apenas os que não estão nos cards abaixo)
+            ...() {
+              final now = DateTime.now();
+              final todayIso =
+                  "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+              final isContinuousDone =
+                  provider.settings.organizationMode ==
+                          OrganizationMode.continuousList &&
+                      provider.history.any((l) =>
+                          !l.isRestDayLog && l.date.startsWith(todayIso));
+              final cardsVisible =
+                  !provider.isContinuousRestToday && !isContinuousDone;
+              final matchedByCards = cardsVisible
+                  ? (<int>{
+                      for (final r in plannedRoutines)
+                        _findMatchingPostponedIndex(provider, r)
+                    }..remove(-1))
+                  : <int>{};
+
+              return provider.postponedWorkouts
+                  .asMap()
+                  .entries
+                  .where((entry) => !matchedByCards.contains(entry.key))
+                  .map((entry) {
+                final index = entry.key;
+                final postponed = entry.value;
+                return Dismissible(
+                  key: ValueKey("postponed-$index-${postponed.name}"),
+                  direction: DismissDirection.endToStart,
+                  onDismissed: (_) {
+                    provider.discardPostponedWorkout(index);
+                  },
+                  background: Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.redAccent,
+                      borderRadius: BorderRadius.circular(16),
                     ),
-                    border: Border.all(color: accentColor.withOpacity(0.3)),
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.only(right: 20),
+                    child: const Icon(Icons.delete, color: Colors.white),
                   ),
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    children: [
-                      Icon(Icons.snooze, color: accentColor, size: 24),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              "TREINO ADIADO ${provider.postponedWorkouts.length > 1 ? '(${index + 1}/${provider.postponedWorkouts.length})' : ''}",
-                              style: TextStyle(
-                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)),
-                                fontSize: 9,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              postponed.name,
-                              style: TextStyle(
-                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF1C1C1E)),
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: LinearGradient(
+                        colors: [
+                          accentColor.withOpacity(0.1),
+                          accentColor.withOpacity(0.02),
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
-                      ElevatedButton(
-                        onPressed: () {
-                          if (provider.activeWorkout != null) {
-                            provider.postponeActiveWorkout();
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              provider.resumePostponedWorkout(index);
-                            });
-                          } else {
-                            provider.resumePostponedWorkout(index);
-                          }
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: accentColor,
-                          foregroundColor: Colors.black,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          minimumSize: Size.zero,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      border: Border.all(color: accentColor.withOpacity(0.3)),
+                    ),
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        Icon(Icons.snooze, color: accentColor, size: 24),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                "TREINO ADIADO ${provider.postponedWorkouts.length > 1 ? '(${index + 1}/${provider.postponedWorkouts.length})' : ''}",
+                                style: TextStyle(
+                                  color: (Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? Colors.white54
+                                      : const Color(0xFF6E6E73)),
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                postponed.name,
+                                style: TextStyle(
+                                  color: (Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? Colors.white
+                                      : const Color(0xFF1C1C1E)),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        child: const Text("Retomar", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
-                      ),
-                    ],
+                        ElevatedButton(
+                          onPressed: () => _resumePostponedAt(provider, index),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: accentColor,
+                            foregroundColor: Colors.black,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 6),
+                            minimumSize: Size.zero,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: const Text("Retomar",
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 11)),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            }),
+                );
+              });
+            }(),
 
             const SizedBox(height: 4),
             ...(() {
@@ -2119,6 +2282,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                     Column(
                       children: plannedRoutines.map((routine) {
                         final isCompleted = _isRoutineCompletedToday(routine.name, provider.history);
+                        final pendingIdx = _findMatchingPostponedIndex(provider, routine);
+                        final hasPending = pendingIdx != -1;
                         int totalSets = 0;
                         int totalRestSec = 0;
                         for (final ex in routine.exercises) {
@@ -2178,7 +2343,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                     borderRadius: BorderRadius.circular(14),
                                   ),
                                   child: Icon(
-                                    isCompleted ? Icons.check_circle_rounded : Icons.fitness_center_rounded,
+                                    hasPending
+                                        ? Icons.snooze_rounded
+                                        : (isCompleted ? Icons.check_circle_rounded : Icons.fitness_center_rounded),
                                     color: statusColor,
                                     size: 22,
                                   ),
@@ -2188,14 +2355,42 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        routine.name,
-                                        style: TextStyle(
-                                          color: isDark ? Colors.white : const Color(0xFF1C1C1E),
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: -0.3,
-                                        ),
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              routine.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: isDark ? Colors.white : const Color(0xFF1C1C1E),
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.w900,
+                                                letterSpacing: -0.3,
+                                              ),
+                                            ),
+                                          ),
+                                          if (hasPending) ...[
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: accentColor.withOpacity(0.16),
+                                                borderRadius: BorderRadius.circular(6),
+                                                border: Border.all(color: accentColor.withOpacity(0.45)),
+                                              ),
+                                              child: Text(
+                                                "PENDENTE",
+                                                style: TextStyle(
+                                                  color: accentColor,
+                                                  fontSize: 9,
+                                                  fontWeight: FontWeight.w900,
+                                                  letterSpacing: 0.5,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
                                       ),
                                       const SizedBox(height: 3),
                                       Text(
@@ -2237,42 +2432,90 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                               )).toList(),
                             ),
                             const SizedBox(height: 18),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 54,
-                              child: ElevatedButton.icon(
-                                onPressed: () {
-                                  if (provider.activeWorkout != null) {
-                                    _promptPostponeOrCreateWorkout(context, provider, () {
-                                      WorkoutStarter.startWithCountdown(context, provider, routine, WorkoutRecovery(sleepOk: SleepQuality.okay, pain: [], warmUpDone: false), false);
-                                    });
-                                  } else {
-                                    WorkoutStarter.startWithCountdown(context, provider, routine, WorkoutRecovery(sleepOk: SleepQuality.okay, pain: [], warmUpDone: false), false);
-                                  }
-                                },
-                                icon: Icon(
-                                  isCompleted ? Icons.replay_rounded : Icons.play_arrow_rounded,
-                                  color: isCompleted ? (isDark ? Colors.white : const Color(0xFF1C1C1E)) : ctaTextColor,
-                                  size: 22,
-                                ),
-                                label: Text(
-                                  isCompleted ? "TREINAR NOVAMENTE" : "INICIAR TREINO",
-                                  style: TextStyle(
-                                    color: isCompleted ? (isDark ? Colors.white : const Color(0xFF1C1C1E)) : ctaTextColor,
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 15,
-                                    letterSpacing: 0.4,
+                            if (hasPending) ...[
+                              SizedBox(
+                                width: double.infinity,
+                                height: 52,
+                                child: ElevatedButton.icon(
+                                  onPressed: () => _resumePostponedAt(provider, pendingIdx),
+                                  icon: Icon(Icons.play_arrow_rounded, color: ctaTextColor, size: 22),
+                                  label: Text(
+                                    "RETOMAR TREINO",
+                                    style: TextStyle(
+                                      color: ctaTextColor,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 15,
+                                      letterSpacing: 0.4,
+                                    ),
+                                  ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: accentColor,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                    elevation: 0,
                                   ),
                                 ),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: isCompleted
-                                      ? (isDark ? Colors.white.withOpacity(0.18) : Colors.black.withOpacity(0.08))
-                                      : accentColor,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                  elevation: 0,
+                              ),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                height: 38,
+                                child: OutlinedButton.icon(
+                                  onPressed: () => _startRoutineWithPendingCheck(
+                                    context,
+                                    provider,
+                                    routine,
+                                    knownPendingIdx: pendingIdx,
+                                  ),
+                                  icon: Icon(
+                                    Icons.replay_rounded,
+                                    size: 15,
+                                    color: isDark ? Colors.white70 : const Color(0xFF48484A),
+                                  ),
+                                  label: Text(
+                                    "Iniciar treino do zero",
+                                    style: TextStyle(
+                                      color: isDark ? Colors.white70 : const Color(0xFF48484A),
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    side: BorderSide(
+                                      color: (isDark ? Colors.white : Colors.black).withOpacity(0.14),
+                                    ),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  ),
                                 ),
                               ),
-                            ),
+                            ] else
+                              SizedBox(
+                                width: double.infinity,
+                                height: 54,
+                                child: ElevatedButton.icon(
+                                  onPressed: () => _startRoutineWithPendingCheck(context, provider, routine),
+                                  icon: Icon(
+                                    isCompleted ? Icons.replay_rounded : Icons.play_arrow_rounded,
+                                    color: isCompleted ? (isDark ? Colors.white : const Color(0xFF1C1C1E)) : ctaTextColor,
+                                    size: 22,
+                                  ),
+                                  label: Text(
+                                    isCompleted ? "TREINAR NOVAMENTE" : "INICIAR TREINO",
+                                    style: TextStyle(
+                                      color: isCompleted ? (isDark ? Colors.white : const Color(0xFF1C1C1E)) : ctaTextColor,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 15,
+                                      letterSpacing: 0.4,
+                                    ),
+                                  ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: isCompleted
+                                        ? (isDark ? Colors.white.withOpacity(0.18) : Colors.black.withOpacity(0.08))
+                                        : accentColor,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                    elevation: 0,
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                       ),
