@@ -246,9 +246,9 @@ struct TodayRoutineWidgetView: View {
                 }
                 .frame(width: 122, alignment: .leading)
             }
-            .padding(12)
+            .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(red: 0.05, green: 0.05, blue: 0.05))
+            .gymWidgetBackground(Color(red: 0.05, green: 0.05, blue: 0.05))
         default:
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -304,9 +304,9 @@ struct TodayRoutineWidgetView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(12)
+            .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(red: 0.05, green: 0.05, blue: 0.05))
+            .gymWidgetBackground(Color(red: 0.05, green: 0.05, blue: 0.05))
         }
     }
 }
@@ -320,6 +320,7 @@ struct TodayRoutineWidget: Widget {
         }
         .configurationDisplayName("Treino de Hoje")
         .description("Acompanhe seu treino planejado para o dia.")
+        .gymContentMarginsDisabled()
         .supportedFamilies({
             #if os(watchOS)
             return [
@@ -360,53 +361,39 @@ struct WaterIntakeProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WaterIntakeEntry>) -> ()) {
-        let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
-        let standardDefaults = UserDefaults.standard
+        let defaults = UserDefaults(suiteName: "group.com.wvrousseletp.gymtracker")
+        var current = defaults?.integer(forKey: "waterCurrentMl") ?? 0
+        var target = defaults?.integer(forKey: "waterTargetMl") ?? 2500
 
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        let todayStr = formatter.string(from: Date())
-        let savedDate = sharedDefaults?.string(forKey: "waterIntakeDate")
-            ?? sharedDefaults?.string(forKey: "cached_water_date")
-            ?? standardDefaults.string(forKey: "waterIntakeDate")
-            ?? ""
+        // Reset if cached date is from a previous day
+        if let savedDateStr = defaults?.string(forKey: "waterDate") {
+            let formatter = DateFormatter()
+            formatter.dateFormat = "yyyy-MM-dd"
+            let todayStr = formatter.string(from: Date())
+            if savedDateStr != todayStr {
+                current = 0
+            }
+        }
 
-        // 1. Try reading current water intake (reset to 0 automatically after midnight)
-        var current = 0
-        if savedDate.isEmpty || savedDate == todayStr {
-            current = sharedDefaults?.integer(forKey: "waterIntakeCurrent") ?? 0
-            if current == 0 {
-                current = sharedDefaults?.integer(forKey: "cached_water_intake") ?? 0
+        // Also check diet_widget_json fallback
+        if current == 0, let jsonStr = defaults?.string(forKey: "diet_widget_json"),
+           let data = jsonStr.data(using: .utf8),
+           let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            let savedDate = dict["date"] as? String ?? ""
+            let formatter = DateFormatter()
+            formatter.dateFormat = "yyyy-MM-dd"
+            let todayStr = formatter.string(from: Date())
+            if savedDate == todayStr {
+                current = dict["waterIntakeMl"] as? Int ?? 0
+                target = dict["waterGoalMl"] as? Int ?? target
             }
-            if current == 0 {
-                current = standardDefaults.integer(forKey: "waterIntakeCurrent")
-            }
-            if current == 0 {
-                current = standardDefaults.integer(forKey: "cached_water_intake")
-            }
         }
-        
-        // 3. Try reading target goal from App Group
-        var target = sharedDefaults?.integer(forKey: "waterIntakeTarget") ?? 0
-        if target == 0 {
-            target = sharedDefaults?.integer(forKey: "cached_water_target") ?? 0
-        }
-        
-        // 4. Fallback target to Standard Local defaults
-        if target == 0 {
-            target = standardDefaults.integer(forKey: "waterIntakeTarget")
-        }
-        if target == 0 {
-            target = standardDefaults.integer(forKey: "cached_water_target")
-        }
-        
-        // 5. Default backup target if everything is missing
-        if target == 0 {
-            target = 2000
-        }
-        
+
+        if target <= 0 { target = 2500 }
+
         let entry = WaterIntakeEntry(date: Date(), currentMl: current, targetMl: target)
-        let timeline = Timeline(entries: [entry], policy: .atEnd)
+        let nextUpdate = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date()
+        let timeline = Timeline(entries: [entry], policy: .after(nextUpdate))
         completion(timeline)
     }
 }
@@ -415,76 +402,133 @@ struct WaterIntakeWidgetView: View {
     @Environment(\.widgetFamily) var family
     var entry: WaterIntakeProvider.Entry
 
-    var percent: Double {
+    var rawPercent: Double {
         entry.targetMl > 0 ? Double(entry.currentMl) / Double(entry.targetMl) : 0.0
+    }
+
+    var clampedPercent: Double {
+        min(max(rawPercent, 0.0), 1.0)
+    }
+
+    var isGoalReached: Bool {
+        entry.targetMl > 0 && entry.currentMl >= entry.targetMl
+    }
+
+    var accentCyan: Color {
+        isGoalReached
+            ? Color(red: 0.18, green: 0.85, blue: 0.55)
+            : Color(red: 0.22, green: 0.74, blue: 0.98)
     }
 
     var body: some View {
         switch family {
         case .accessoryCircular:
-            Gauge(value: percent) {
+            Gauge(value: clampedPercent) {
                 Image(systemName: "drop.fill")
             } currentValueLabel: {
-                Text(String(format: "%.0f%%", percent * 100))
+                Text(String(format: "%.0f%%", rawPercent * 100))
                     .font(.system(size: 8, weight: .bold))
             }
             .gaugeStyle(.accessoryCircular)
         case .accessoryInline:
-            Text("Água: \(entry.currentMl)ml")
+            Text("Água: \(entry.currentMl) ml")
         default:
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Image(systemName: "drop.fill")
-                        .font(.system(size: 11))
-                        .foregroundColor(.blue)
-                    Text("ÁGUA")
-                        .font(.system(size: 8, weight: .black))
-                        .foregroundColor(.blue.opacity(0.8))
-                    Spacer()
-                }
-                
-                Spacer()
-                
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(entry.currentMl) ml")
-                            .font(.system(size: 16, weight: .black, design: .rounded))
-                            .foregroundColor(.blue)
-                        Text("Meta: \(entry.targetMl) ml")
-                            .font(.system(size: 8))
-                            .foregroundColor(.gray)
+            VStack(alignment: .leading, spacing: 0) {
+                // Header: Ícone + Título + Badge %
+                HStack(spacing: 6) {
+                    ZStack {
+                        Circle()
+                            .fill(accentCyan.opacity(0.18))
+                            .frame(width: 22, height: 22)
+                        Image(systemName: isGoalReached ? "checkmark.drop.fill" : "drop.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(accentCyan)
                     }
-                    Spacer()
-                    
-                    Text(String(format: "%.0f%%", percent * 100))
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
+
+                    Text("ÁGUA")
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .tracking(0.6)
+                        .foregroundColor(.white.opacity(0.72))
+
+                    Spacer(minLength: 4)
+
+                    Text(String(format: "%.0f%%", rawPercent * 100))
+                        .font(.system(size: 10.5, weight: .heavy, design: .rounded))
+                        .foregroundColor(accentCyan)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(accentCyan.opacity(0.16))
+                        .clipShape(Capsule())
                 }
-                
-                // Progress Bar
+
+                Spacer(minLength: 4)
+
+                // Valor principal sem truncar
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text("\(entry.currentMl)")
+                        .font(.system(size: 24, weight: .black, design: .rounded))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                    Text("ml")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundColor(accentCyan)
+                }
+
+                Text(isGoalReached ? "Meta atingida!" : "Meta: \(entry.targetMl) ml")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundColor(isGoalReached ? accentCyan.opacity(0.95) : .white.opacity(0.5))
+                    .lineLimit(1)
+                    .padding(.top, 1)
+
+                Spacer(minLength: 6)
+
+                // Barra de progresso gradiente
                 GeometryReader { geometry in
                     ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Color.blue.opacity(0.15))
-                            .frame(height: 6)
-                        
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Color.blue)
-                            .frame(width: min(geometry.size.width * CGFloat(percent), geometry.size.width), height: 6)
+                        Capsule()
+                            .fill(Color.white.opacity(0.1))
+                            .frame(height: 7)
+
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: isGoalReached
+                                        ? [Color(red: 0.16, green: 0.85, blue: 0.55), Color(red: 0.08, green: 0.72, blue: 0.45)]
+                                        : [Color(red: 0.22, green: 0.78, blue: 1.0), Color(red: 0.12, green: 0.48, blue: 0.98)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(
+                                width: max(clampedPercent > 0 ? 7 : 0, min(geometry.size.width * CGFloat(clampedPercent), geometry.size.width)),
+                                height: 7
+                            )
                     }
                 }
-                .frame(height: 6)
-                
-                // Interactive buttons for iOS 17+
+                .frame(height: 7)
+
+                Spacer(minLength: 8)
+
+                // Botões interativos iOS 17+
                 #if compiler(>=5.9)
                 if #available(iOS 17.0, *) {
-                    WaterIntakeButtonsView()
+                    WaterIntakeButtonsView(accentColor: accentCyan)
                 }
                 #endif
             }
-            .padding(12)
+            .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(red: 0.05, green: 0.05, blue: 0.05))
+            .gymWidgetBackground(
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.06, green: 0.08, blue: 0.13),
+                        Color(red: 0.04, green: 0.12, blue: 0.21)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
         }
     }
 }
@@ -492,31 +536,40 @@ struct WaterIntakeWidgetView: View {
 #if compiler(>=5.9)
 @available(iOS 17.0, *)
 struct WaterIntakeButtonsView: View {
+    var accentColor: Color = Color(red: 0.22, green: 0.74, blue: 0.98)
+
     var body: some View {
         HStack(spacing: 6) {
             Button(intent: AddWaterIntent(amount: 250)) {
-                Text("+250ml")
-                    .font(.system(size: 9, weight: .bold))
+                Text("+250 ml")
+                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 20)
-                    .background(Color.blue.opacity(0.15))
-                    .foregroundColor(.blue)
-                    .cornerRadius(4)
+                    .frame(height: 28)
+                    .background(accentColor.opacity(0.16))
+                    .foregroundColor(accentColor)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(accentColor.opacity(0.32), lineWidth: 1)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
-            
+
             Button(intent: AddWaterIntent(amount: 500)) {
-                Text("+500ml")
-                    .font(.system(size: 9, weight: .bold))
+                Text("+500 ml")
+                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 20)
-                    .background(Color.blue.opacity(0.15))
-                    .foregroundColor(.blue)
-                    .cornerRadius(4)
+                    .frame(height: 28)
+                    .background(accentColor.opacity(0.24))
+                    .foregroundColor(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
         }
-        .padding(.top, 2)
     }
 }
 #endif
@@ -530,6 +583,30 @@ struct WaterIntakeWidget: Widget {
         }
         .configurationDisplayName("Ingestão de Água")
         .description("Monitore seu consumo de água diário.")
+        .gymContentMarginsDisabled()
         .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryInline])
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func gymWidgetBackground<Background: View>(_ background: Background) -> some View {
+        if #available(iOS 17.0, watchOS 10.0, *) {
+            self.containerBackground(for: .widget) {
+                background
+            }
+        } else {
+            self.background(background)
+        }
+    }
+}
+
+extension WidgetConfiguration {
+    func gymContentMarginsDisabled() -> some WidgetConfiguration {
+        if #available(iOS 17.0, watchOS 10.0, *) {
+            return self.contentMarginsDisabled()
+        } else {
+            return self
+        }
     }
 }
