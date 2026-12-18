@@ -361,39 +361,53 @@ struct WaterIntakeProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WaterIntakeEntry>) -> ()) {
-        let defaults = UserDefaults(suiteName: "group.com.wvrousseletp.gymtracker")
-        var current = defaults?.integer(forKey: "waterCurrentMl") ?? 0
-        var target = defaults?.integer(forKey: "waterTargetMl") ?? 2500
+        let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
+        let standardDefaults = UserDefaults.standard
 
-        // Reset if cached date is from a previous day
-        if let savedDateStr = defaults?.string(forKey: "waterDate") {
-            let formatter = DateFormatter()
-            formatter.dateFormat = "yyyy-MM-dd"
-            let todayStr = formatter.string(from: Date())
-            if savedDateStr != todayStr {
-                current = 0
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        let todayStr = formatter.string(from: Date())
+        let savedDate = sharedDefaults?.string(forKey: "waterIntakeDate")
+            ?? sharedDefaults?.string(forKey: "cached_water_date")
+            ?? standardDefaults.string(forKey: "waterIntakeDate")
+            ?? ""
+
+        // 1. Try reading current water intake (reset to 0 automatically after midnight)
+        var current = 0
+        if savedDate.isEmpty || savedDate == todayStr {
+            current = sharedDefaults?.integer(forKey: "waterIntakeCurrent") ?? 0
+            if current == 0 {
+                current = sharedDefaults?.integer(forKey: "cached_water_intake") ?? 0
+            }
+            if current == 0 {
+                current = standardDefaults.integer(forKey: "waterIntakeCurrent")
+            }
+            if current == 0 {
+                current = standardDefaults.integer(forKey: "cached_water_intake")
             }
         }
 
-        // Also check diet_widget_json fallback
-        if current == 0, let jsonStr = defaults?.string(forKey: "diet_widget_json"),
-           let data = jsonStr.data(using: .utf8),
-           let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            let savedDate = dict["date"] as? String ?? ""
-            let formatter = DateFormatter()
-            formatter.dateFormat = "yyyy-MM-dd"
-            let todayStr = formatter.string(from: Date())
-            if savedDate == todayStr {
-                current = dict["waterIntakeMl"] as? Int ?? 0
-                target = dict["waterGoalMl"] as? Int ?? target
-            }
+        // 2. Try reading target goal from App Group
+        var target = sharedDefaults?.integer(forKey: "waterIntakeTarget") ?? 0
+        if target == 0 {
+            target = sharedDefaults?.integer(forKey: "cached_water_target") ?? 0
         }
 
-        if target <= 0 { target = 2500 }
+        // 3. Fallback target to Standard Local defaults
+        if target == 0 {
+            target = standardDefaults.integer(forKey: "waterIntakeTarget")
+        }
+        if target == 0 {
+            target = standardDefaults.integer(forKey: "cached_water_target")
+        }
+
+        // 4. Default backup target if everything is missing
+        if target == 0 {
+            target = 2000
+        }
 
         let entry = WaterIntakeEntry(date: Date(), currentMl: current, targetMl: target)
-        let nextUpdate = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date()
-        let timeline = Timeline(entries: [entry], policy: .after(nextUpdate))
+        let timeline = Timeline(entries: [entry], policy: .atEnd)
         completion(timeline)
     }
 }
