@@ -14,6 +14,7 @@ import '../widgets/glass_card.dart';
 import '../widgets/profile_avatar.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'analytics_tab.dart';
+import '../widgets/history_export_sheet.dart';
 
 
 class ProgressScreen extends StatefulWidget {
@@ -312,16 +313,63 @@ class _HistoryTabState extends State<HistoryTab> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                IconButton(
-                  icon: Icon(
-                    _isCalendarView ? Icons.view_list_rounded : Icons.calendar_month_rounded,
-                    color: widget.accentColor,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _isCalendarView = !_isCalendarView;
-                    });
-                  },
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (rawHistory.isNotEmpty) ...[
+                      GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          HistoryExportSheet.show(
+                            context,
+                            history: rawHistory,
+                            accentColor: widget.accentColor,
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: widget.accentColor.withOpacity(0.14),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: widget.accentColor.withOpacity(0.38),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.copy_all_rounded,
+                                  size: 14, color: widget.accentColor),
+                              const SizedBox(width: 5),
+                              Text(
+                                "Exportar",
+                                style: TextStyle(
+                                  color: widget.accentColor,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    IconButton(
+                      icon: Icon(
+                        _isCalendarView
+                            ? Icons.view_list_rounded
+                            : Icons.calendar_month_rounded,
+                        color: widget.accentColor,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _isCalendarView = !_isCalendarView;
+                        });
+                      },
+                    ),
+                  ],
                 ),
               ],
             ),
