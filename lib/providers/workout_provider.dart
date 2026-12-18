@@ -2329,6 +2329,15 @@ class WorkoutProvider extends ChangeNotifier {
     // Sync HealthKit workouts after loading local history
     await _syncHealthKitWorkouts();
 
+    history.sort((a, b) {
+      final da = DateTime.tryParse(a.date) ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      final db = DateTime.tryParse(b.date) ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      return db.compareTo(da);
+    });
+    _updateStreak();
+
     notifyListeners();
     return history;
   }
@@ -2677,8 +2686,6 @@ class WorkoutProvider extends ChangeNotifier {
             // Change name to Treino Duplo
             currentData['name'] = "Treino Duplo";
           }
-        } else {
-          break; // Optimization: history is ordered newest to oldest
         }
       } catch (_) {}
     }
@@ -2788,8 +2795,6 @@ class WorkoutProvider extends ChangeNotifier {
           if (log.name.isNotEmpty) {
             completedThisWeekRoutinesSet.add(log.name);
           }
-        } else {
-          break; // Optimization
         }
 
         // Today routines

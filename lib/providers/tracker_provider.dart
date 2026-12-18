@@ -467,6 +467,7 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     // Re-compor após histórico carregado
     final completeState = state!;
     await _syncWithFirebase(completeState, forceDownload: forceDownload);
+    _workoutProvider!.refreshStreak();
 
     _workoutProvider!.checkAndPopulateDefaultLibrary();
 
