@@ -49,72 +49,32 @@ struct RestTimerView: View {
                 }
             }
             
-            // Anel de progresso que ocupa quase a tela toda (estilo iOS)
-            if !isLuminanceReduced {
-                Circle()
-                    .stroke(Color.white.opacity(0.05), lineWidth: 4)
-                    .padding(4)
-                
-                Circle()
-                    .trim(from: 0.0, to: restTimer.totalSeconds > 0 ? CGFloat(timeRemaining) / CGFloat(restTimer.totalSeconds) : 0)
-                    .stroke(
-                        AngularGradient(
-                            colors: [themeColor, themeColor.opacity(0.6)],
-                            center: .center,
-                            startAngle: .degrees(0),
-                            endAngle: .degrees(360)
-                        ),
-                        style: StrokeStyle(lineWidth: 4, lineCap: .round)
-                    )
-                    .rotationEffect(Angle(degrees: -90))
-                    .padding(4)
-                    .animation(.linear(duration: 0.9), value: timeRemaining)
-            }
-
             VStack(spacing: 0) {
                 if !isLuminanceReduced {
-                    HStack(spacing: 6) {
+                    HStack {
                         if let onMinimize = onMinimize {
                             Button(action: onMinimize) {
-                                HStack(spacing: 4) {
+                                HStack(spacing: 3) {
                                     Image(systemName: "chevron.down")
                                         .font(.system(size: 10, weight: .bold))
                                     Text("Minimizar")
                                         .font(.system(size: 10, weight: .bold))
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                 }
                                 .foregroundColor(.white.opacity(0.9))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
                                 .background(Color.white.opacity(0.16))
-                                .cornerRadius(12)
+                                .cornerRadius(11)
                             }
                             .buttonStyle(PlainButtonStyle())
                         }
                         Spacer()
-                        Button(action: {
-                            WatchHapticManager.shared.playWaterIntake()
-                            connectivityManager.updateWaterIntake(newAmountMl: connectivityManager.waterIntakeCurrent + 250)
-                            withAnimation { waterJustAdded = true }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                                withAnimation { waterJustAdded = false }
-                            }
-                        }) {
-                            HStack(spacing: 3) {
-                                Image(systemName: waterJustAdded ? "checkmark" : "drop.fill")
-                                    .font(.system(size: 9, weight: .bold))
-                                Text(waterJustAdded ? "+250" : "+250ml")
-                                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                            }
-                            .foregroundColor(waterJustAdded ? .green : .cyan)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background((waterJustAdded ? Color.green : Color.cyan).opacity(0.18))
-                            .cornerRadius(12)
-                        }
-                        .buttonStyle(PlainButtonStyle())
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, 8)
                     .padding(.top, 2)
+                    .padding(.bottom, 2)
                 } else {
                     Spacer(minLength: 4)
                 }
@@ -126,7 +86,7 @@ struct RestTimerView: View {
                     .tracking(1.0)
                     .padding(.bottom, -2)
 
-                // Contagem regressiva GIGANTE (premium)
+                // Contagem regressiva
                 let formattedCountdown: String = {
                     if timeRemaining >= 60 {
                         return String(format: "%d:%02d", timeRemaining / 60, timeRemaining % 60)
@@ -135,57 +95,112 @@ struct RestTimerView: View {
                 }()
 
                 Text(formattedCountdown)
-                    .font(.system(size: isLuminanceReduced ? 68 : 60, weight: .heavy, design: .rounded))
+                    .font(.system(size: isLuminanceReduced ? 64 : 46, weight: .heavy, design: .rounded))
                     .foregroundColor(isLuminanceReduced ? .white.opacity(0.85) : .white)
-                    .tracking(-2.0)
+                    .tracking(-1.5)
                     .minimumScaleFactor(0.65)
                     .lineLimit(1)
                     .shadow(color: .black.opacity(0.5), radius: 2, x: 0, y: 2)
 
+                // Barra de progresso horizontal (sem cruzar textos ou botões)
                 if !isLuminanceReduced {
-                    // Próximo Exercício (Glass style sutil)
-                    VStack(spacing: 2) {
+                    let progress: CGFloat = restTimer.totalSeconds > 0
+                        ? max(0, min(1, CGFloat(timeRemaining) / CGFloat(restTimer.totalSeconds)))
+                        : 0
+
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.white.opacity(0.12))
+                                .frame(height: 4)
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [themeColor, themeColor.opacity(0.65)],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: max(4, geo.size.width * progress), height: 4)
+                                .animation(.linear(duration: 0.9), value: timeRemaining)
+                        }
+                    }
+                    .frame(height: 4)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 2)
+                    .padding(.bottom, 6)
+                }
+
+                if !isLuminanceReduced {
+                    // Próximo Exercício (Glass style compacto)
+                    VStack(spacing: 1) {
                         Text(restTimer.nextExerciseName)
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
-                        
-                        Text("Série \(restTimer.nextSetNum)")
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .foregroundColor(.gray)
 
                         if let reps = restTimer.nextTargetReps, let weight = restTimer.nextTargetWeight {
                             let weightStr = weight.truncatingRemainder(dividingBy: 1) == 0 ? String(format: "%.0f", weight) : String(weight)
-                            Text("\(reps) reps • \(weightStr) kg")
-                                .font(.system(size: 11, weight: .medium, design: .rounded))
-                                .foregroundColor(.white.opacity(0.7))
-                                .padding(.top, 2)
+                            Text("Série \(restTimer.nextSetNum) • \(reps) reps × \(weightStr) kg")
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .foregroundColor(.white.opacity(0.75))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        } else {
+                            Text("Série \(restTimer.nextSetNum)")
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .foregroundColor(.gray)
                         }
                     }
-                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(Color.white.opacity(0.08))
-                    .cornerRadius(12)
+                    .cornerRadius(10)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12)
+                        RoundedRectangle(cornerRadius: 10)
                             .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
                     )
-                    .padding(.bottom, 6)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 5)
                     
-                    // Quick adjust buttons (-15s / +15s simétricos com o iPhone)
-                    HStack(spacing: 8) {
+                    // Quick adjust buttons (-15s / +250ml / +15s)
+                    HStack(spacing: 5) {
                         Button(action: {
                             connectivityManager.adjustRestTimer(by: -15)
                             WatchHapticManager.shared.play(.light)
                         }) {
                             Text("-15s")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
                                 .foregroundColor(.white)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 34)
+                                .frame(height: 30)
                                 .background(Color.white.opacity(0.15))
-                                .cornerRadius(17)
+                                .cornerRadius(15)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+
+                        Button(action: {
+                            WatchHapticManager.shared.playWaterIntake()
+                            connectivityManager.updateWaterIntake(newAmountMl: connectivityManager.waterIntakeCurrent + 250)
+                            withAnimation { waterJustAdded = true }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                withAnimation { waterJustAdded = false }
+                            }
+                        }) {
+                            HStack(spacing: 2) {
+                                Image(systemName: waterJustAdded ? "checkmark" : "drop.fill")
+                                    .font(.system(size: 9, weight: .bold))
+                                Text("+250")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .lineLimit(1)
+                            }
+                            .foregroundColor(waterJustAdded ? .green : .cyan)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 30)
+                            .background((waterJustAdded ? Color.green : Color.cyan).opacity(0.18))
+                            .cornerRadius(15)
                         }
                         .buttonStyle(PlainButtonStyle())
                         
@@ -194,34 +209,34 @@ struct RestTimerView: View {
                             WatchHapticManager.shared.play(.light)
                         }) {
                             Text("+15s")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
                                 .foregroundColor(.white)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 34)
+                                .frame(height: 30)
                                 .background(themeColor.opacity(0.28))
-                                .cornerRadius(17)
+                                .cornerRadius(15)
                         }
                         .buttonStyle(PlainButtonStyle())
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 6)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 5)
                     
                     // Botão de Pular grande e chamativo (com suporte a Double Tap no Watch Series 9+/Ultra 2+)
                     Button(action: {
                         connectivityManager.skipRest()
                     }) {
                         Text(restTimer.isPrep ? "Iniciar Agora" : "Pular")
-                            .font(.system(size: 14, weight: .black, design: .rounded))
+                            .font(.system(size: 13, weight: .black, design: .rounded))
                             .foregroundColor(.black)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 38)
+                            .frame(height: 34)
                             .background(Color.white)
-                            .cornerRadius(19)
+                            .cornerRadius(17)
                     }
                     .buttonStyle(PlainButtonStyle())
                     .primaryDoubleTapShortcut()
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 4)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 8)
                 } else {
                     // Always-On wrist-down preview: next exercise + set + load at a glance
                     VStack(spacing: 3) {
