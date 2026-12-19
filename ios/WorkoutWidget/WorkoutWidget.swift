@@ -104,7 +104,20 @@ struct TodayRoutineProvider: TimelineProvider {
         )
         let startOfToday = Calendar.current.startOfDay(for: Date())
         let nextMidnight = Calendar.current.date(byAdding: .day, value: 1, to: startOfToday) ?? Date().addingTimeInterval(3600)
-        let timeline = Timeline(entries: [entry], policy: .after(nextMidnight))
+        let midnightEntry = TodayRoutineEntry(
+            date: nextMidnight,
+            routineName: routineName,
+            exerciseCount: count,
+            exercises: exercises,
+            isCompletedToday: false,
+            streakWeeks: streakWeeks,
+            weeklyGoal: weeklyGoal,
+            currentWeekCount: currentWeekCount,
+            weekdaysTrained: weekdaysTrained,
+            waterCurrentMl: 0,
+            waterTargetMl: waterTarget
+        )
+        let timeline = Timeline(entries: [entry, midnightEntry], policy: .after(nextMidnight))
         completion(timeline)
     }
 }
@@ -318,7 +331,7 @@ struct TodayRoutineWidgetView: View {
                 // Right: Harmonized Interactive Water Control
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 4) {
-                        Image(systemName: waterGoalReached ? "checkmark.drop.fill" : "drop.fill")
+                        Image(systemName: waterGoalReached ? "drop.fill" : "drop.fill")
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(waterAccent)
                         Text("ÁGUA")
@@ -328,6 +341,8 @@ struct TodayRoutineWidgetView: View {
                         Spacer()
                         Text(String(format: "%.0f%%", waterRawPct * 100))
                             .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundColor(waterAccent)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -553,8 +568,11 @@ struct WaterIntakeProvider: TimelineProvider {
             target = 2000
         }
 
+        let startOfToday = Calendar.current.startOfDay(for: Date())
+        let nextMidnight = Calendar.current.date(byAdding: .day, value: 1, to: startOfToday) ?? Date().addingTimeInterval(3600)
         let entry = WaterIntakeEntry(date: Date(), currentMl: current, targetMl: target)
-        let timeline = Timeline(entries: [entry], policy: .atEnd)
+        let midnightEntry = WaterIntakeEntry(date: nextMidnight, currentMl: 0, targetMl: target)
+        let timeline = Timeline(entries: [entry, midnightEntry], policy: .after(nextMidnight))
         completion(timeline)
     }
 }
@@ -601,7 +619,7 @@ struct WaterIntakeWidgetView: View {
                         Circle()
                             .fill(accentCyan.opacity(0.18))
                             .frame(width: 22, height: 22)
-                        Image(systemName: isGoalReached ? "checkmark.drop.fill" : "drop.fill")
+                        Image(systemName: isGoalReached ? "drop.fill" : "drop.fill")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundColor(accentCyan)
                     }
@@ -615,6 +633,8 @@ struct WaterIntakeWidgetView: View {
 
                     Text(String(format: "%.0f%%", rawPercent * 100))
                         .font(.system(size: 10.5, weight: .heavy, design: .rounded))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .foregroundColor(accentCyan)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
