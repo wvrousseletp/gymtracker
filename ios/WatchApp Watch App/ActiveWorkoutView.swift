@@ -411,12 +411,12 @@ struct ActiveWorkoutView: View {
                             .animation(.spring(response: 0.2, dampingFraction: 0.5), value: crownFeedbackScale)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 5)
                     .background(Color.white.opacity(0.07))
-                    .cornerRadius(10)
+                    .cornerRadius(9)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: 9)
                             .stroke(Color.orange.opacity(0.28), lineWidth: 0.6)
                     )
                 }
@@ -428,14 +428,14 @@ struct ActiveWorkoutView: View {
                         .font(.system(size: 10))
                         .foregroundColor(.orange)
                     Text(exercise.measurementType == "time" ? "\(setReps)s" : "\(setReps) reps")
-                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .font(.system(size: 12.5, weight: .heavy, design: .rounded))
                         .foregroundColor(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .padding(.horizontal, 5)
                 .background(Color.white.opacity(0.07))
                 .cornerRadius(10)
             }
@@ -906,24 +906,22 @@ struct ActiveWorkoutView: View {
         let exIndex = activeWorkout.currentExerciseIndex
         
         return ScrollView {
-            VStack(spacing: 5) {
+            VStack(spacing: 3) {
             // Battery Indicator (only show when low, critical, or power-saver to keep top compact)
             if !isLuminanceReduced && (batterySaver.isLowBattery || batterySaver.isCriticalBattery || batterySaver.isBatterySaverEnabled) {
                 batteryIndicatorView()
                     .padding(.horizontal, 4)
-                    .padding(.top, 1)
             }
             
             // Workout Progress
             workoutProgressView(activeWorkout: activeWorkout)
-                .padding(.bottom, 1)
             
             if exIndex >= 0 && exIndex < activeWorkout.exercises.count {
                 let exercise = activeWorkout.exercises[exIndex]
                 let isCardio = exercise.isCardio
                 let themeAccent = muscleColor(for: exercise.muscle)
                 
-                VStack(spacing: 4) {
+                VStack(spacing: 2) {
                     // 1. Exercise Info Header with Navigation Chevrons & Notes button
                     HStack(alignment: .center) {
                         Button(action: {
@@ -1118,10 +1116,10 @@ struct ActiveWorkoutView: View {
                         }
                         .buttonStyle(PlainButtonStyle())
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 1)
                     
                     // 3. Summary (Weight/Reps or Cardio) + Primary CONCLUIR SÉRIE CTA above the fold
-                    VStack(spacing: 6) {
+                    VStack(spacing: 4) {
                         if isCardio {
                             cardioControls(exercise: exercise, exIndex: exIndex, selectedSetIdx: activeSetIdx)
                         } else {
@@ -1200,9 +1198,9 @@ struct ActiveWorkoutView: View {
                                         .minimumScaleFactor(0.85)
                                 }
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
+                                .padding(.vertical, 7)
                                 .background(ctaColor)
-                                .cornerRadius(14)
+                                .cornerRadius(12)
                             }
                             .buttonStyle(PlainButtonStyle())
                             .primaryDoubleTapShortcut()
@@ -1590,27 +1588,27 @@ struct ActiveWorkoutView: View {
             ? .red.opacity(0.8) 
             : (isSelected ? .white.opacity(0.8) : .white.opacity(0.06))
         
-        VStack(spacing: 2) {
+        VStack(spacing: 1) {
             Text("\(setIndex + 1)")
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 10.5, weight: .bold))
                 .foregroundColor(isSelected ? .black : .white)
             
             if isFailure && !isCardio {
                 Image(systemName: "xmark.octagon.fill")
-                    .font(.system(size: 10))
+                    .font(.system(size: 9))
                     .foregroundColor(.red)
             } else if isCompleted {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 10, weight: .bold)) // increased from 8
+                    .font(.system(size: 9, weight: .bold))
                     .foregroundColor(isSelected ? .black : checkmarkColor)
             } else {
                 Image(systemName: "circle")
-                    .font(.system(size: 10)) // increased from 8
+                    .font(.system(size: 9))
                     .foregroundColor(isSelected ? .black.opacity(0.4) : .white.opacity(0.3))
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 8) // increased from 4
+        .padding(.vertical, 4)
         .background(bgColor)
         .cornerRadius(8) // increased from 6
         .overlay(
