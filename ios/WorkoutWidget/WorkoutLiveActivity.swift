@@ -14,13 +14,17 @@ struct RestRing: View {
     private var accentColor: Color { isPrep ? .yellow : .orange }
     
     var body: some View {
+        let safeTotal = max(1, totalSeconds)
+        let ringStart = endDate.addingTimeInterval(-Double(safeTotal))
         ZStack {
             Circle()
                 .stroke(accentColor.opacity(0.15), lineWidth: size * 0.12)
-            ProgressView(timerInterval: Date()...endDate, countsDown: true)
-                .progressViewStyle(.circular)
-                .tint(accentColor)
-                .frame(width: size, height: size)
+            if ringStart < endDate {
+                ProgressView(timerInterval: ringStart...endDate, countsDown: true)
+                    .progressViewStyle(.circular)
+                    .tint(accentColor)
+                    .frame(width: size, height: size)
+            }
         }
         .frame(width: size, height: size)
     }
@@ -179,11 +183,15 @@ struct LockScreenWidgetView: View {
                     Label("Pausado", systemImage: "pause.circle.fill")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(.yellow)
+                        .fixedSize()
                 } else {
                     Text(context.state.workoutStartDate ?? Date(timeIntervalSinceNow: Double(-context.state.elapsedSeconds)), style: .timer)
                         .font(.system(size: 12, weight: .bold, design: .rounded))
                         .foregroundColor(.green)
                         .monospacedDigit()
+                        .multilineTextAlignment(.trailing)
+                        .lineLimit(1)
+                        .frame(width: 58, alignment: .trailing)
                 }
             }
             
@@ -211,14 +219,17 @@ struct LockScreenWidgetView: View {
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundColor(.red)
                             } else {
+                                let ringStart = endDate.addingTimeInterval(-Double(max(1, context.state.restTimerTotalSeconds)))
                                 Circle()
                                     .stroke(accent.opacity(0.18), lineWidth: 2.5)
-                                    .frame(width: 34, height: 34)
-                                ProgressView(timerInterval: Date()...endDate, countsDown: true)
-                                    .progressViewStyle(.circular)
-                                    .labelsHidden()
-                                    .tint(accent)
-                                    .frame(width: 28, height: 28)
+                                    .frame(width: 32, height: 32)
+                                if ringStart < endDate {
+                                    ProgressView(timerInterval: ringStart...endDate, countsDown: true)
+                                        .progressViewStyle(.circular)
+                                        .labelsHidden()
+                                        .tint(accent)
+                                        .frame(width: 26, height: 26)
+                                }
                             }
                         }
                         
@@ -230,11 +241,11 @@ struct LockScreenWidgetView: View {
                                 .lineLimit(1)
                             HStack(alignment: .firstTextBaseline, spacing: 5) {
                                 Text(endDate, style: .timer)
-                                    .font(.system(size: 22, weight: .black, design: .rounded))
+                                    .font(.system(size: 21, weight: .black, design: .rounded))
                                     .foregroundColor(isOvertime ? .red : .white)
                                     .monospacedDigit()
                                     .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
+                                    .frame(width: 62, alignment: .leading)
                                 Text(isOvertime ? "excedidos" : "restantes")
                                     .font(.system(size: 11, weight: .medium))
                                     .foregroundColor(isOvertime ? .red.opacity(0.85) : .white.opacity(0.55))
@@ -399,9 +410,9 @@ struct LockScreenWidgetView: View {
                 .padding(.vertical, 2)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color.black.opacity(0.92))
+        .padding(.vertical, 10)
     }
 }
 
@@ -430,13 +441,16 @@ struct DynamicIslandExpandedBottomView: View {
                             .font(.system(size: 14, weight: .bold))
                             .foregroundColor(.red)
                     } else {
+                        let ringStart = endDate.addingTimeInterval(-Double(max(1, context.state.restTimerTotalSeconds)))
                         Circle()
                             .stroke(accent.opacity(0.2), lineWidth: 3)
                             .frame(width: 40, height: 40)
-                        ProgressView(timerInterval: Date()...endDate, countsDown: true)
-                            .progressViewStyle(.circular)
-                            .tint(accent)
-                            .frame(width: 30, height: 30)
+                        if ringStart < endDate {
+                            ProgressView(timerInterval: ringStart...endDate, countsDown: true)
+                                .progressViewStyle(.circular)
+                                .tint(accent)
+                                .frame(width: 30, height: 30)
+                        }
                     }
                 }
                 VStack(alignment: .leading, spacing: 1) {
