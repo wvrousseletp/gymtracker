@@ -659,14 +659,23 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       final t = c.title.toLowerCase();
       if (t.contains('volume') || t.contains('carga')) return "Volume";
       if (t.contains('tempo') || t.contains('min')) return "Tempo";
+      if (t.contains('dia')) return "Dias";
       return "Treinos";
     }
 
-    String compactCurrent(MonthlyChallenge c) =>
-        c.currentLabel.replaceAll(' treinos', '').replaceAll(' treino', '').trim();
+    String compactCurrent(MonthlyChallenge c) => c.currentLabel
+        .replaceAll(' treinos', '')
+        .replaceAll(' treino', '')
+        .replaceAll(' dias', '')
+        .replaceAll(' dia', '')
+        .trim();
 
-    String compactTarget(MonthlyChallenge c) =>
-        c.targetLabel.replaceAll(' treinos', '').replaceAll(' treino', '').trim();
+    String compactTarget(MonthlyChallenge c) => c.targetLabel
+        .replaceAll(' treinos', '')
+        .replaceAll(' treino', '')
+        .replaceAll(' dias', '')
+        .replaceAll(' dia', '')
+        .trim();
 
     return GlassCard(
       padding: const EdgeInsets.all(12),
@@ -2145,7 +2154,16 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                     )
                   else if (isContinuousDoneToday)
                     Builder(builder: (context) {
-                      final doneLog = todayCompletedLogs.first;
+                      final completedNames = <String>[];
+                      for (final log in todayCompletedLogs.reversed) {
+                        final name = log.name.trim();
+                        if (name.isNotEmpty && !completedNames.contains(name)) {
+                          completedNames.add(name);
+                        }
+                      }
+                      final doneSummary = completedNames.isNotEmpty
+                          ? completedNames.join(' • ')
+                          : todayCompletedLogs.first.name;
                       final nextRoutine = plannedRoutines.isNotEmpty ? plannedRoutines.first : null;
                       final greenColor = isDark ? Colors.greenAccent : const Color(0xFF1E8E3E);
 
@@ -2191,7 +2209,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        "Treino de hoje concluído!",
+                                        completedNames.length > 1
+                                            ? "Treinos de hoje concluídos!"
+                                            : "Treino de hoje concluído!",
                                         style: TextStyle(
                                           color: greenColor,
                                           fontSize: 11.5,
@@ -2200,12 +2220,12 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                       ),
                                       const SizedBox(height: 1),
                                       Text(
-                                        doneLog.name,
-                                        maxLines: 1,
+                                        doneSummary,
+                                        maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           color: isDark ? Colors.white : const Color(0xFF1C1C1E),
-                                          fontSize: 18,
+                                          fontSize: 17,
                                           fontWeight: FontWeight.w900,
                                           letterSpacing: -0.3,
                                         ),

@@ -3687,14 +3687,21 @@ class WorkoutProvider extends ChangeNotifier {
     final monthKey =
         '${now.year}-${now.month.toString().padLeft(2, '0')}';
 
-    int workouts = 0;
+    final Set<String> trainedDays = {};
     double volume = 0;
     int durationMin = 0;
 
     for (final log in history) {
       if (log.isRestDayLog) continue;
       if (!_inDateRange(log.date, monthStart, monthEnd)) continue;
-      workouts++;
+      try {
+        final d = DateTime.parse(log.date).toLocal();
+        trainedDays.add(
+            '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}');
+      } catch (_) {
+        trainedDays.add(
+            log.date.substring(0, log.date.length >= 10 ? 10 : log.date.length));
+      }
       volume += log.totalWeight;
       durationMin += log.duration ~/ 60;
     }
@@ -3702,11 +3709,11 @@ class WorkoutProvider extends ChangeNotifier {
     return [
       MonthlyChallenge(
         id: 'month-workouts',
-        title: 'Treinos no mês',
+        title: 'Dias treinados',
         icon: '🏋️',
-        unit: 'treinos',
+        unit: 'dias',
         target: 16,
-        current: workouts.toDouble(),
+        current: trainedDays.length.toDouble(),
         monthKey: monthKey,
       ),
       MonthlyChallenge(

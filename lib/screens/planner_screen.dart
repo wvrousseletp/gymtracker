@@ -1286,7 +1286,8 @@ class _PlannerScreenState extends State<PlannerScreen> {
                                                       .isNotEmpty
                                                   ? streak
                                                       .completedTodayRoutines
-                                                      .last
+                                                      .toSet()
+                                                      .join(' • ')
                                                   : "Bom trabalho!")
                                               : "Dia de recuperação"),
                                       maxLines: 1,
