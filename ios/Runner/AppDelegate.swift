@@ -1269,10 +1269,11 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         return
     }
 
-    // Prefer rest timer from JSON, fallback to preserved state
-    let finalRestEndDate: Date? = restTimerEndDate ?? self.currentRestEndDate
-    let finalRestTotalSeconds: Int = restTimerEndDate != nil ? restTimerTotalSeconds : self.currentRestTotalSeconds
-    let finalRestIsPrep: Bool = restTimerEndDate != nil ? restIsPrep : self.currentRestIsPrep
+    // Prefer rest timer from JSON; if JSON explicitly has NSNull, clear preserved state
+    let hasExplicitNullRest = json["restTimer"] is NSNull
+    let finalRestEndDate: Date? = hasExplicitNullRest ? nil : (restTimerEndDate ?? self.currentRestEndDate)
+    let finalRestTotalSeconds: Int = hasExplicitNullRest ? 0 : (restTimerEndDate != nil ? restTimerTotalSeconds : self.currentRestTotalSeconds)
+    let finalRestIsPrep: Bool = hasExplicitNullRest ? false : (restTimerEndDate != nil ? restIsPrep : self.currentRestIsPrep)
 
     let contentState = WorkoutWidgetAttributes.ContentState(
         exerciseName: exerciseName,

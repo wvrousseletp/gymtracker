@@ -1201,6 +1201,7 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
               RestTimerService.instance.clear();
             }
             _workoutProvider!.refreshStreak();
+            notifyListeners();
           }
         }
       }
