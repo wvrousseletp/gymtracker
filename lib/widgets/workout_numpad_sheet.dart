@@ -212,71 +212,10 @@ class _WorkoutNumpadSheetState extends State<WorkoutNumpadSheet> {
           ],
           const SizedBox(height: 20),
 
-          // Cards Row (Reps/Tempo vs Peso)
+          // Cards Row (Peso vs Reps/Tempo)
           Row(
             children: [
-              // Card Reps / Segundos
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => setState(() => _editingWeight = false),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: !_editingWeight ? accentColor.withOpacity(0.15) : const Color(0xFF2C2C2E),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: !_editingWeight ? accentColor : Colors.transparent,
-                        width: 2,
-                      ),
-                      boxShadow: !_editingWeight
-                          ? [
-                              BoxShadow(
-                                color: accentColor.withOpacity(0.3),
-                                blurRadius: 10,
-                                spreadRadius: 1,
-                              )
-                            ]
-                          : [],
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              widget.isTime ? Icons.timer_outlined : Icons.repeat_rounded,
-                              size: 14,
-                              color: !_editingWeight ? accentColor : (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              widget.isTime ? "Segundos" : "Reps",
-                              style: TextStyle(
-                                color: !_editingWeight ? accentColor : (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)),
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _repsStr.isEmpty ? "0" : _repsStr,
-                          style: TextStyle(
-                            color: !_editingWeight ? accentColor : Colors.white,
-                            fontSize: 26,
-                            fontWeight: FontWeight.w900,
-                            fontFamily: 'monospace',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              // Card Peso
+              // Card Peso (esquerda)
               Expanded(
                 child: GestureDetector(
                   onTap: () => setState(() => _editingWeight = true),
@@ -326,6 +265,67 @@ class _WorkoutNumpadSheetState extends State<WorkoutNumpadSheet> {
                           _weightStr.isEmpty ? "0" : _weightStr,
                           style: TextStyle(
                             color: _editingWeight ? accentColor : Colors.white,
+                            fontSize: 26,
+                            fontWeight: FontWeight.w900,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              // Card Reps / Segundos (direita)
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _editingWeight = false),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: !_editingWeight ? accentColor.withOpacity(0.15) : const Color(0xFF2C2C2E),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: !_editingWeight ? accentColor : Colors.transparent,
+                        width: 2,
+                      ),
+                      boxShadow: !_editingWeight
+                          ? [
+                              BoxShadow(
+                                color: accentColor.withOpacity(0.3),
+                                blurRadius: 10,
+                                spreadRadius: 1,
+                              )
+                            ]
+                          : [],
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              widget.isTime ? Icons.timer_outlined : Icons.repeat_rounded,
+                              size: 14,
+                              color: !_editingWeight ? accentColor : (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              widget.isTime ? "Segundos" : "Reps",
+                              style: TextStyle(
+                                color: !_editingWeight ? accentColor : (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)),
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _repsStr.isEmpty ? "0" : _repsStr,
+                          style: TextStyle(
+                            color: !_editingWeight ? accentColor : Colors.white,
                             fontSize: 26,
                             fontWeight: FontWeight.w900,
                             fontFamily: 'monospace',
