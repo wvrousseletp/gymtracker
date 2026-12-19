@@ -842,6 +842,9 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  PersonalRecord? getPersonalRecordForExercise(ActiveExercise ex) =>
+      _workoutProvider?.getPersonalRecordForExercise(ex);
+
   void deletePersonalRecord(String exerciseId) {
     if (_workoutProvider == null) return;
     _workoutProvider!.deletePersonalRecord(exerciseId);

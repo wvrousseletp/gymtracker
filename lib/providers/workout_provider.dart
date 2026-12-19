@@ -2458,11 +2458,17 @@ class WorkoutProvider extends ChangeNotifier {
 
     history.removeWhere((h) => h.id == id);
 
-    // Recalculate PRs completely from the remaining logs in history
+    // Recalculate PRs completely from the remaining logs in history (oldest to newest)
     prs.clear();
-    // Process from oldest to newest log to properly calculate the best records
-    final reversedHistory = history.reversed.toList();
-    for (final log in reversedHistory) {
+    final chronologicalHistory = List<WorkoutLog>.from(history)
+      ..sort((a, b) {
+        final da = DateTime.tryParse(a.date) ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        final db = DateTime.tryParse(b.date) ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        return da.compareTo(db);
+      });
+    for (final log in chronologicalHistory) {
       _updatePersonalRecordsForLog(log, null);
     }
 
@@ -2474,6 +2480,16 @@ class WorkoutProvider extends ChangeNotifier {
     }
   }
 
+  PersonalRecord? getPersonalRecordForExercise(ActiveExercise ex) {
+    final normalized = ex.name.trim().toLowerCase();
+    for (final l in library) {
+      if (l.name.trim().toLowerCase() == normalized && prs.containsKey(l.id)) {
+        return prs[l.id];
+      }
+    }
+    return prs[ex.id];
+  }
+
   // --- PERSONAL RECORDS HELPER ---
   void _updatePersonalRecordsForLog(
       WorkoutLog log, List<String>? prExerciseNamesToNotify) {
@@ -2482,12 +2498,16 @@ class WorkoutProvider extends ChangeNotifier {
     for (final ex in log.exercises) {
       if (ex.completedSets == 0) continue;
 
-      final libEx = library.firstWhere((l) => l.name == ex.name,
-          orElse: () => LibraryExercise(
-              id: '',
-              name: '',
-              muscle: '',
-              measurementType: MeasurementType.reps));
+      final normalizedName = ex.name.trim().toLowerCase();
+      final libEx = library.firstWhere(
+          (l) => l.name == ex.name,
+          orElse: () => library.firstWhere(
+              (l) => l.name.trim().toLowerCase() == normalizedName,
+              orElse: () => LibraryExercise(
+                  id: '',
+                  name: '',
+                  muscle: '',
+                  measurementType: MeasurementType.reps)));
       if (libEx.id.isEmpty) continue;
 
       final isCardio = libEx.measurementType == MeasurementType.cardio ||

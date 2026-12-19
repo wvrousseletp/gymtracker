@@ -2,12 +2,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/exercise.dart';
+import '../models/planner_state.dart';
 import '../models/workout_log.dart';
+import '../utils/pr_utils.dart';
 
 class PremiumStrengthSetCard extends StatefulWidget {
   final int setIndex;
   final ActiveExercise ex;
   final LogExercise? ghostSet;
+  final PersonalRecord? personalRecord;
   final bool isDone;
   final bool isActive;
   final bool isFailure;
@@ -26,6 +29,7 @@ class PremiumStrengthSetCard extends StatefulWidget {
     required this.setIndex,
     required this.ex,
     this.ghostSet,
+    this.personalRecord,
     required this.isDone,
     required this.isActive,
     required this.isFailure,
@@ -312,14 +316,12 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
         : "- kg";
     final repsStr = isTime ? "$reps s" : "$reps reps";
 
-    final bool isPrCandidate = !isWarmup &&
-        widget.ghostSet != null &&
-        weight > 0 &&
-        reps > 0 &&
-        (weight > widget.ghostSet!.weight ||
-            (weight * (1.0 + reps / 30.0)) >
-                (widget.ghostSet!.weight *
-                    (1.0 + widget.ghostSet!.reps / 30.0)));
+    final bool isPrCandidate = isActiveSetPrCandidate(
+      ex: widget.ex,
+      setIndex: widget.setIndex,
+      personalRecord: widget.personalRecord,
+      ghostSet: widget.ghostSet,
+    );
 
     final Color activeBorderColor = widget.isFailure
         ? Colors.redAccent.withOpacity(0.75)

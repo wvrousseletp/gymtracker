@@ -5933,6 +5933,8 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                     setIndex: setIdx,
                     ex: ex,
                     ghostSet: ghostSet,
+                    personalRecord:
+                        widget.provider.getPersonalRecordForExercise(ex),
                     isDone: isDone,
                     isActive: isActive,
                     isFailure: isFailure,
