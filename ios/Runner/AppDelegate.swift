@@ -431,6 +431,15 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         if let streakWeeks = args["streakWeeks"] as? Int {
           sharedDefaults?.set(streakWeeks, forKey: "widgetStreakWeeks")
         }
+        if let weeklyGoal = args["weeklyGoal"] as? Int {
+          sharedDefaults?.set(weeklyGoal, forKey: "widgetWeeklyGoal")
+        }
+        if let currentWeekCount = args["currentWeekCount"] as? Int {
+          sharedDefaults?.set(currentWeekCount, forKey: "widgetCurrentWeekCount")
+        }
+        if let weekdaysTrained = args["weekdaysTrained"] as? [Int] {
+          sharedDefaults?.set(weekdaysTrained, forKey: "widgetWeekdaysTrained")
+        }
         if let waterIntakeCurrent = args["waterIntakeCurrent"] as? Int {
           sharedDefaults?.set(waterIntakeCurrent, forKey: "waterIntakeCurrent")
         }
