@@ -38,6 +38,7 @@ struct AddWaterIntent: AppIntent {
         // Reload the widget timelines to reflect changes immediately
         WidgetCenter.shared.reloadTimelines(ofKind: "WaterIntakeWidget")
         WidgetCenter.shared.reloadTimelines(ofKind: "TodayRoutineWidget")
+        WidgetCenter.shared.reloadAllTimelines()
 
         return .result()
     }

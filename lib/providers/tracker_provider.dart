@@ -203,6 +203,8 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
       _lastCheckedDay = todayStr;
       checkAndResetDailyDiet();
       checkAndResetPostponedWorkouts();
+      _workoutProvider?.refreshStreak();
+      WatchService.instance.syncWidgetData();
       debugPrint(
           '[TrackerProvider] Day changed to $todayStr, reset daily data');
     }
@@ -315,6 +317,22 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(_checkAndSeedFoods());
 
     _isLoading = false;
+    final loadedState = state;
+    if (loadedState != null) {
+      WatchService.instance.sendTodayRoutines(
+        loadedState.settings,
+        loadedState.planner,
+        loadedState.routines,
+        loadedState.streak,
+        loadedState.continuousBlocks,
+      );
+      WatchService.instance.sendLibrary(loadedState.library);
+      WatchService.instance.sendPlanner(loadedState.planner);
+      if (loadedState.activeWorkout != null) {
+        WatchService.instance.sendActiveWorkout(loadedState.activeWorkout!);
+      }
+      WatchService.instance.syncWidgetData();
+    }
     notifyListeners();
   }
 
@@ -1105,15 +1123,21 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      checkAndResetDailyDiet();
-      checkAndResetPostponedWorkouts();
-      syncWaterFromWidget();
-      syncActiveWorkoutFromWidget();
-      syncHealthMetrics();
-      recalculateWorkoutElapsedTime();
+      unawaited(_handleAppResumed());
     } else if (state == AppLifecycleState.paused) {
       persistActiveWorkoutState();
     }
+  }
+
+  Future<void> _handleAppResumed() async {
+    checkAndResetDailyDiet();
+    checkAndResetPostponedWorkouts();
+    _workoutProvider?.refreshStreak();
+    await syncWaterFromWidget();
+    await syncActiveWorkoutFromWidget();
+    await syncHealthMetrics();
+    recalculateWorkoutElapsedTime();
+    await WatchService.instance.syncWidgetData();
   }
 
   void persistActiveWorkoutState() {

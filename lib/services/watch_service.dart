@@ -28,8 +28,8 @@ class WatchService {
     _provider = provider;
     _channel.setMethodCallHandler(_handleMethodCall);
 
-    // Only send initial data if state is available
-    if (provider.state != null) {
+    // Only send initial data if state is loaded and ready
+    if (provider.state != null && !provider.isLoading) {
       // Send only today's routines for selective sync
       sendTodayRoutines(provider.state!.settings, provider.state!.planner, provider.state!.routines, provider.state!.streak, provider.state!.continuousBlocks);
       // Agenda o resumo semanal (domingo 20h) — idempotente
@@ -724,7 +724,8 @@ class WatchService {
 
   Future<void> syncWidgetData() async {
     try {
-      final state = _provider?.state;
+      if (_provider == null || _provider!.isLoading) return;
+      final state = _provider!.state;
       if (state == null) return;
 
       final todayRoutines = _getTodayRoutines(state.settings, state.planner, state.routines, state.streak, state.continuousBlocks);
@@ -734,7 +735,7 @@ class WatchService {
           completedToday.isNotEmpty;
 
       final String todayRoutineName = isContinuousDoneToday
-          ? completedToday.first
+          ? completedToday.toSet().join(' • ')
           : (todayRoutines.isNotEmpty
               ? todayRoutines.first.name
               : "Nenhum treino planejado");

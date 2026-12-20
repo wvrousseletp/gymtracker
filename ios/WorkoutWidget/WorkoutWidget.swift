@@ -106,6 +106,7 @@ struct TodayRoutineProvider: TimelineProvider {
         )
         let startOfToday = Calendar.current.startOfDay(for: Date())
         let nextMidnight = Calendar.current.date(byAdding: .day, value: 1, to: startOfToday) ?? Date().addingTimeInterval(3600)
+        let isNextDayMonday = Calendar.current.component(.weekday, from: nextMidnight) == 2
         let midnightEntry = TodayRoutineEntry(
             date: nextMidnight,
             routineName: routineName,
@@ -114,8 +115,8 @@ struct TodayRoutineProvider: TimelineProvider {
             isCompletedToday: false,
             streakWeeks: streakWeeks,
             weeklyGoal: weeklyGoal,
-            currentWeekCount: currentWeekCount,
-            weekdaysTrained: weekdaysTrained,
+            currentWeekCount: isNextDayMonday ? 0 : currentWeekCount,
+            weekdaysTrained: isNextDayMonday ? [] : weekdaysTrained,
             waterCurrentMl: 0,
             waterTargetMl: waterTarget
         )
