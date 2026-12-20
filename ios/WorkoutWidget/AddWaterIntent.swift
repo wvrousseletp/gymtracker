@@ -35,10 +35,11 @@ struct AddWaterIntent: AppIntent {
         sharedDefaults?.set(todayStr, forKey: "cached_water_date")
         sharedDefaults?.synchronize()
 
-        // Reload the widget timelines to reflect changes immediately
-        WidgetCenter.shared.reloadTimelines(ofKind: "WaterIntakeWidget")
-        WidgetCenter.shared.reloadTimelines(ofKind: "TodayRoutineWidget")
-        WidgetCenter.shared.reloadAllTimelines()
+        // Allow cfprefsd a moment to flush before requesting a single reload for all widgets
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        await MainActor.run {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
 
         return .result()
     }
