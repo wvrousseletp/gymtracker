@@ -5968,13 +5968,35 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                       final currentReps = ex.repsPerSet != null && setIdx < ex.repsPerSet!.length
                           ? ex.repsPerSet![setIdx]
                           : ex.reps;
+                      String? numpadGhostText;
+                      if (ghostSet != null) {
+                        final double gw = (ghostSet.weightsPerSet != null &&
+                                ghostSet.weightsPerSet!.isNotEmpty)
+                            ? ghostSet.weightsPerSet![setIdx.clamp(
+                                0, ghostSet.weightsPerSet!.length - 1)]
+                            : ghostSet.weight;
+                        final int gr = (ghostSet.repsPerSet != null &&
+                                ghostSet.repsPerSet!.isNotEmpty)
+                            ? ghostSet.repsPerSet![setIdx.clamp(
+                                0, ghostSet.repsPerSet!.length - 1)]
+                            : ghostSet.reps;
+                        final gwStr =
+                            gw.toStringAsFixed(1).replaceAll('.0', '');
+                        if (ex.measurementType == MeasurementType.time) {
+                          numpadGhostText = gr > 0 ? "Último: ${gr}s" : null;
+                        } else if (gw > 0 && gr > 0) {
+                          numpadGhostText = "Último: $gwStr kg × $gr reps";
+                        } else if (gr > 0) {
+                          numpadGhostText = "Último: $gr reps";
+                        }
+                      }
                       final result = await WorkoutNumpadSheet.show(
                         context,
                         initialWeight: currentWeight,
                         initialReps: currentReps,
                         isTime: ex.measurementType == MeasurementType.time,
                         title: "Editar Série ${setIdx + 1}",
-                        ghostText: ghostSet != null ? "Último: ${ghostSet.reps} reps - ${ghostSet.weight}kg" : null,
+                        ghostText: numpadGhostText,
                       );
                       if (result != null) {
                         widget.provider.updateExerciseSetWeightReps(
