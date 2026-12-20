@@ -1029,7 +1029,7 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     final previousDate = _dietProvider!.diet.lastDietDate;
     _dietProvider!.checkAndResetDailyDiet();
     if (_dietProvider!.diet.lastDietDate != previousDate) {
-      WatchService.instance.syncWidgets();
+      WatchService.instance.syncWidgetData();
     }
   }
 
