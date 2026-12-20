@@ -4,6 +4,7 @@ import '../providers/tracker_provider.dart';
 import '../models/badge.dart';
 import '../services/badges_service.dart';
 import '../widgets/glass_card.dart';
+import '../widgets/weekly_report_section.dart';
 
 class BadgesScreen extends StatelessWidget {
   final Color accentColor;
@@ -49,7 +50,7 @@ class BadgesScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: bgColor,
       appBar: AppBar(
-        title: const Text("Conquistas"),
+        title: const Text("Semana & Conquistas"),
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: textPrimary,
@@ -60,10 +61,26 @@ class BadgesScreen extends StatelessWidget {
       ),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            WeeklyReportSection(
+              state: state,
+              accentColor: accentColor,
+            ),
+            const SizedBox(height: 28),
+            Text(
+              "Conquistas",
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+                color: textPrimary,
+                letterSpacing: -0.3,
+              ),
+            ),
+            const SizedBox(height: 12),
+
             // Progress Header
             GlassCard(
               useBlur: true,
