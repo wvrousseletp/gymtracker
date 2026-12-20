@@ -180,7 +180,7 @@ struct TodayRoutineWidgetView: View {
     @ViewBuilder
     private var miniWeekStrip: some View {
         let letters = ["S", "T", "Q", "Q", "S", "S", "D"]
-        HStack(spacing: 4) {
+        HStack(spacing: 3) {
             ForEach(0..<7, id: \.self) { idx in
                 let wd = idx + 1
                 let trained = entry.weekdaysTrained.contains(wd)
@@ -188,14 +188,14 @@ struct TodayRoutineWidgetView: View {
                 ZStack {
                     Circle()
                         .fill(trained ? themeAccent.opacity(0.24) : Color.white.opacity(0.06))
-                        .frame(width: 17, height: 17)
+                        .frame(width: 15.5, height: 15.5)
                     if isToday && !trained {
                         Circle()
                             .stroke(themeAccent.opacity(0.65), lineWidth: 1)
-                            .frame(width: 17, height: 17)
+                            .frame(width: 15.5, height: 15.5)
                     }
                     Text(letters[idx])
-                        .font(.system(size: 8, weight: trained ? .black : .bold, design: .rounded))
+                        .font(.system(size: 7.5, weight: trained ? .black : .bold, design: .rounded))
                         .foregroundColor(trained ? themeAccent : .white.opacity(0.45))
                 }
             }
@@ -252,7 +252,7 @@ struct TodayRoutineWidgetView: View {
                 }
         #endif
         case .systemMedium:
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 // Left: Today Workout / Rest / Done + Streak + Week Strip
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 5) {
@@ -266,6 +266,8 @@ struct TodayRoutineWidgetView: View {
                         Spacer(minLength: 4)
                         Text("🔥 \(entry.streakWeeks) sem")
                             .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundColor(.orange)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -298,7 +300,7 @@ struct TodayRoutineWidgetView: View {
                             .foregroundColor(.white.opacity(0.62))
                             .lineLimit(2)
                     } else {
-                        Text("\(entry.exerciseCount) exercícios")
+                        Text(entry.exerciseCount == 1 ? "1 exercício" : "\(entry.exerciseCount) exercícios")
                             .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundColor(themeAccent)
                         ForEach(entry.exercises.prefix(3), id: \.self) { ex in
@@ -316,11 +318,13 @@ struct TodayRoutineWidgetView: View {
 
                     Spacer(minLength: 0)
 
-                    HStack(spacing: 6) {
+                    HStack(spacing: 4) {
                         miniWeekStrip
                         Spacer(minLength: 2)
                         Text("\(entry.currentWeekCount)/\(entry.weeklyGoal)")
                             .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundColor(.white.opacity(0.55))
                     }
                 }
