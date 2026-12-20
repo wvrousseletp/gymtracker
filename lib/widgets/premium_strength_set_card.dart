@@ -917,20 +917,41 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                     );
                   }
 
+                  double? ghostWeightForSet;
+                  int? ghostRepsForSet;
+                  if (widget.ghostSet != null) {
+                    final g = widget.ghostSet!;
+                    if (g.weightsPerSet != null &&
+                        g.weightsPerSet!.isNotEmpty) {
+                      final idx =
+                          widget.setIndex.clamp(0, g.weightsPerSet!.length - 1);
+                      ghostWeightForSet = g.weightsPerSet![idx];
+                    } else {
+                      ghostWeightForSet = g.weight;
+                    }
+                    if (g.repsPerSet != null && g.repsPerSet!.isNotEmpty) {
+                      final idx =
+                          widget.setIndex.clamp(0, g.repsPerSet!.length - 1);
+                      ghostRepsForSet = g.repsPerSet![idx];
+                    } else {
+                      ghostRepsForSet = g.reps;
+                    }
+                  }
+
                   final double? prevWeight = widget.setIndex > 0
                       ? ((widget.ex.weightsPerSet != null &&
                               widget.setIndex - 1 <
                                   widget.ex.weightsPerSet!.length)
                           ? widget.ex.weightsPerSet![widget.setIndex - 1]
                           : widget.ex.weight)
-                      : widget.ghostSet?.weight;
+                      : ghostWeightForSet;
                   final int? prevReps = widget.setIndex > 0
                       ? ((widget.ex.repsPerSet != null &&
                               widget.setIndex - 1 <
                                   widget.ex.repsPerSet!.length)
                           ? widget.ex.repsPerSet![widget.setIndex - 1]
                           : widget.ex.reps)
-                      : widget.ghostSet?.reps;
+                      : ghostRepsForSet;
 
                   final primaryText =
                       isDark ? Colors.white : const Color(0xFF1C1C1E);
@@ -1092,10 +1113,9 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                                               ),
                                             const SizedBox(height: 4),
                                             Text(
-                                              (widget.ghostSet != null &&
-                                                      widget.ghostSet!.weight >
-                                                          0)
-                                                  ? "Último: ${widget.ghostSet!.weight.toStringAsFixed(1).replaceAll('.0', '')} kg"
+                                              (ghostWeightForSet != null &&
+                                                      ghostWeightForSet > 0)
+                                                  ? "Último: ${ghostWeightForSet.toStringAsFixed(1).replaceAll('.0', '')} kg"
                                                   : (isBodyweight
                                                       ? "Sem carga extra"
                                                       : "Toque p/ digitar"),
@@ -1232,10 +1252,11 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                                           ),
                                           const SizedBox(height: 4),
                                           Text(
-                                            widget.ghostSet != null
+                                            (ghostRepsForSet != null &&
+                                                    ghostRepsForSet > 0)
                                                 ? (isTime
-                                                    ? "Último: ${widget.ghostSet!.reps}s"
-                                                    : "Último: ${widget.ghostSet!.reps} reps")
+                                                    ? "Último: ${ghostRepsForSet}s"
+                                                    : "Último: $ghostRepsForSet reps")
                                                 : "Toque p/ digitar",
                                             style: TextStyle(
                                               color: mutedText.withOpacity(0.8),

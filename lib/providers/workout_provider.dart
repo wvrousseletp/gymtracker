@@ -3011,9 +3011,12 @@ class WorkoutProvider extends ChangeNotifier {
         _lastPerfCacheHeadId != headId ||
         _lastPerfCacheTailId != tailId) {
       _lastPerfCache.clear();
-      for (int i = history.length - 1; i >= 0; i--) {
+      // `history` is sorted newest-first, so iterate from 0 to pick the latest performance.
+      for (int i = 0; i < history.length; i++) {
         final log = history[i];
+        if (log.isRestDayLog) continue;
         for (final ex in log.exercises) {
+          if (ex.completedSets <= 0) continue;
           _lastPerfCache.putIfAbsent(ex.name, () => ex);
         }
       }
