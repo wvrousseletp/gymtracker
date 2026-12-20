@@ -56,6 +56,8 @@ struct TodayRoutineProvider: TimelineProvider {
         let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
         let standardDefaults = UserDefaults.standard
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
         formatter.dateFormat = "yyyy-MM-dd"
         let todayStr = formatter.string(from: Date())
 
@@ -75,7 +77,7 @@ struct TodayRoutineProvider: TimelineProvider {
             ?? standardDefaults.string(forKey: "waterIntakeDate")
             ?? ""
         var waterCurrent = 0
-        if waterDate.isEmpty || waterDate == todayStr {
+        if waterDate == todayStr {
             waterCurrent = sharedDefaults?.integer(forKey: "waterIntakeCurrent") ?? 0
             if waterCurrent == 0 {
                 waterCurrent = sharedDefaults?.integer(forKey: "cached_water_intake") ?? 0
@@ -527,6 +529,8 @@ struct WaterIntakeProvider: TimelineProvider {
         let standardDefaults = UserDefaults.standard
 
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
         formatter.dateFormat = "yyyy-MM-dd"
         let todayStr = formatter.string(from: Date())
         let savedDate = sharedDefaults?.string(forKey: "waterIntakeDate")
@@ -536,7 +540,7 @@ struct WaterIntakeProvider: TimelineProvider {
 
         // 1. Try reading current water intake (reset to 0 automatically after midnight)
         var current = 0
-        if savedDate.isEmpty || savedDate == todayStr {
+        if savedDate == todayStr {
             current = sharedDefaults?.integer(forKey: "waterIntakeCurrent") ?? 0
             if current == 0 {
                 current = sharedDefaults?.integer(forKey: "cached_water_intake") ?? 0

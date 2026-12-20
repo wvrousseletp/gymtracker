@@ -18,6 +18,8 @@ struct AddWaterIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
         formatter.dateFormat = "yyyy-MM-dd"
         let todayStr = formatter.string(from: Date())
 
@@ -30,6 +32,7 @@ struct AddWaterIntent: AppIntent {
         sharedDefaults?.set(updatedWater, forKey: "waterIntakeCurrent")
         sharedDefaults?.set(updatedWater, forKey: "cached_water_intake")
         sharedDefaults?.set(todayStr, forKey: "waterIntakeDate")
+        sharedDefaults?.set(todayStr, forKey: "cached_water_date")
         sharedDefaults?.synchronize()
 
         // Reload the widget timelines to reflect changes immediately

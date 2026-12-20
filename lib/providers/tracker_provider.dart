@@ -1026,7 +1026,11 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   void checkAndResetDailyDiet() {
     if (_dietProvider == null) return;
+    final previousDate = _dietProvider!.diet.lastDietDate;
     _dietProvider!.checkAndResetDailyDiet();
+    if (_dietProvider!.diet.lastDietDate != previousDate) {
+      WatchService.instance.syncWidgets();
+    }
   }
 
   void checkAndResetPostponedWorkouts() {
@@ -1101,10 +1105,10 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      syncWaterFromWidget();
-      syncActiveWorkoutFromWidget();
       checkAndResetDailyDiet();
       checkAndResetPostponedWorkouts();
+      syncWaterFromWidget();
+      syncActiveWorkoutFromWidget();
       syncHealthMetrics();
       recalculateWorkoutElapsedTime();
     } else if (state == AppLifecycleState.paused) {

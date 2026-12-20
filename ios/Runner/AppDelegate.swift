@@ -442,12 +442,15 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         }
         if let waterIntakeCurrent = args["waterIntakeCurrent"] as? Int {
           sharedDefaults?.set(waterIntakeCurrent, forKey: "waterIntakeCurrent")
+          sharedDefaults?.set(waterIntakeCurrent, forKey: "cached_water_intake")
         }
         if let waterIntakeTarget = args["waterIntakeTarget"] as? Int {
           sharedDefaults?.set(waterIntakeTarget, forKey: "waterIntakeTarget")
+          sharedDefaults?.set(waterIntakeTarget, forKey: "cached_water_target")
         }
         if let waterIntakeDate = args["waterIntakeDate"] as? String {
           sharedDefaults?.set(waterIntakeDate, forKey: "waterIntakeDate")
+          sharedDefaults?.set(waterIntakeDate, forKey: "cached_water_date")
         }
         sharedDefaults?.synchronize()
         
@@ -843,7 +846,16 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
       case "updateWaterIntake":
         if let currentWater = data["waterIntakeMl"] as? Int {
           let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
+          let formatter = DateFormatter()
+          formatter.locale = Locale(identifier: "en_US_POSIX")
+          formatter.calendar = Calendar(identifier: .gregorian)
+          formatter.dateFormat = "yyyy-MM-dd"
+          let todayStr = formatter.string(from: Date())
+
           sharedDefaults?.set(currentWater, forKey: "waterIntakeCurrent")
+          sharedDefaults?.set(currentWater, forKey: "cached_water_intake")
+          sharedDefaults?.set(todayStr, forKey: "waterIntakeDate")
+          sharedDefaults?.set(todayStr, forKey: "cached_water_date")
           sharedDefaults?.synchronize()
           
           #if canImport(WidgetKit)
