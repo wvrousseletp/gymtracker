@@ -20,6 +20,7 @@ class WatchService {
   String? _lastSentLibraryJson;
   String? _lastSentPlannerJson;
   String? _lastSentActiveWorkoutJson;
+  String? _lastSentWidgetDataJson;
 
   /// Called when native side sends 'navigateToWorkout' (e.g. user tapped rest timer notification)
   VoidCallback? onNavigateToWorkout;
@@ -722,13 +723,128 @@ class WatchService {
     }
   }
 
-  Future<void> syncWidgetData() async {
+  String _dateKey(DateTime d) =>
+      "${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}";
+
+  String _isoWeekKey(DateTime date) {
+    final day = DateTime.utc(date.year, date.month, date.day);
+    final thursday = day.add(Duration(days: DateTime.thursday - date.weekday));
+    final firstJan = DateTime.utc(thursday.year, 1, 1);
+    final weekNumber = ((thursday.difference(firstJan).inDays) ~/ 7) + 1;
+    return '${thursday.year}-W${weekNumber.toString().padLeft(2, '0')}';
+  }
+
+  List<Routine> _resolveRoutinesForDate(
+    DateTime targetDate,
+    SettingsState settings,
+    Map<String, List<String>> planner,
+    List<Routine> routines,
+    WorkoutStreak streak,
+    List<WorkoutBlock> continuousBlocks, {
+    required bool isSameIsoWeek,
+  }) {
+    final mode = settings.organizationMode;
+
+    if (mode == OrganizationMode.continuousList) {
+      final dateKey = _dateKey(targetDate);
+      if (settings.continuousListRestDate == dateKey) return [];
+      final list = continuousBlocks.isNotEmpty
+          ? continuousBlocks.map((b) => b.routineIds).expand((x) => x).toList()
+          : (planner['continuous'] ?? []);
+      if (list.isEmpty) return [];
+      final idx = settings.continuousListCurrentIndex % list.length;
+
+      List<String> targetIds = [list[idx]];
+      if (continuousBlocks.isNotEmpty) {
+        int offset = 0;
+        for (final block in continuousBlocks) {
+          if (block.routineIds.isEmpty) continue;
+          if (idx >= offset && idx < offset + block.routineIds.length) {
+            targetIds = block.routineIds;
+            break;
+          }
+          offset += block.routineIds.length;
+        }
+      }
+
+      final List<Routine> resolved = [];
+      for (final targetId in targetIds) {
+        if (targetId.startsWith('exercise:')) continue;
+        final match = routines
+            .where((r) => targetId == r.id || targetId == "routine:${r.id}")
+            .firstOrNull;
+        if (match != null) resolved.add(match);
+      }
+      return resolved;
+    } else if (mode == OrganizationMode.weeklyGoals) {
+      final list = planner['weekly'] ?? [];
+      final completed =
+          isSameIsoWeek ? streak.completedThisWeekRoutines : const <String>[];
+      final remaining = list.where((id) {
+        final actualId = id.startsWith('routine:') ? id.substring(8) : id;
+        final routine = routines.firstWhere(
+          (r) => r.id == actualId,
+          orElse: () => Routine(id: '', name: '', defaultRest: 0, exercises: []),
+        );
+        if (routine.id.isEmpty) return false;
+        return !completed.contains(routine.name);
+      }).toList();
+
+      if (remaining.isEmpty) return [];
+      final targetId = remaining.first;
+      return routines
+          .where((r) => targetId == r.id || targetId == "routine:${r.id}")
+          .toList();
+    }
+
+    // Default: fixedDays
+    const keys = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
+    final dayKey = keys[(targetDate.weekday - 1).clamp(0, 6)];
+    final plannedIds = planner[dayKey] ?? [];
+    return routines
+        .where((r) =>
+            plannedIds.contains(r.id) ||
+            plannedIds.contains("routine:${r.id}"))
+        .toList();
+  }
+
+  List<String> _exerciseNamesForRoutine(
+    Routine routine,
+    List<LibraryExercise> library,
+  ) {
+    return routine.exercises.take(5).map<String>((e) {
+      final libEx = library.firstWhere(
+        (l) => l.id == e.exerciseId,
+        orElse: () => LibraryExercise(
+            id: '',
+            name: 'Exercício',
+            muscle: '',
+            measurementType: MeasurementType.reps),
+      );
+      return libEx.name;
+    }).toList();
+  }
+
+  Future<void> syncWidgetData({bool force = false}) async {
     try {
       if (_provider == null || _provider!.isLoading) return;
       final state = _provider!.state;
       if (state == null) return;
 
-      final todayRoutines = _getTodayRoutines(state.settings, state.planner, state.routines, state.streak, state.continuousBlocks);
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final todayStr = _dateKey(today);
+      final currentWeekKey = _isoWeekKey(today);
+
+      final todayRoutines = _resolveRoutinesForDate(
+        today,
+        state.settings,
+        state.planner,
+        state.routines,
+        state.streak,
+        state.continuousBlocks,
+        isSameIsoWeek: true,
+      );
       final completedToday = state.streak.completedTodayRoutines;
       final isContinuousDoneToday =
           state.settings.organizationMode == OrganizationMode.continuousList &&
@@ -742,33 +858,52 @@ class WatchService {
       final int todayRoutineExerciseCount = isContinuousDoneToday
           ? 0
           : (todayRoutines.isNotEmpty ? todayRoutines.first.exercises.length : 0);
-      final List<String> todayRoutineExercises = (!isContinuousDoneToday && todayRoutines.isNotEmpty)
-          ? todayRoutines.first.exercises.map<String>((e) {
-              final libEx = state.library.firstWhere(
-                (l) => l.id == e.exerciseId,
-                orElse: () => LibraryExercise(
-                    id: '',
-                    name: 'Exercício',
-                    muscle: '',
-                    measurementType: MeasurementType.reps),
-              );
-              return libEx.name;
-            }).toList()
-          : [];
+      final List<String> todayRoutineExercises =
+          (!isContinuousDoneToday && todayRoutines.isNotEmpty)
+              ? _exerciseNamesForRoutine(todayRoutines.first, state.library)
+              : [];
+
+      // Pré-calcula os próximos 7 dias para o widget virar sozinho à meia-noite sem abrir o app.
+      final Map<String, Map<String, dynamic>> upcomingSchedule = {};
+      for (int offset = 0; offset < 7; offset++) {
+        final targetDate = today.add(Duration(days: offset));
+        final key = _dateKey(targetDate);
+        final isSameWeek = _isoWeekKey(targetDate) == currentWeekKey;
+        final dayRoutines = _resolveRoutinesForDate(
+          targetDate,
+          state.settings,
+          state.planner,
+          state.routines,
+          state.streak,
+          state.continuousBlocks,
+          isSameIsoWeek: isSameWeek,
+        );
+        if (dayRoutines.isEmpty) {
+          upcomingSchedule[key] = {
+            'name': 'Dia de Descanso',
+            'exerciseCount': 0,
+            'exercises': const <String>[],
+          };
+        } else {
+          final r = dayRoutines.first;
+          upcomingSchedule[key] = {
+            'name': r.name,
+            'exerciseCount': r.exercises.length,
+            'exercises': _exerciseNamesForRoutine(r, state.library),
+          };
+        }
+      }
 
       final int waterIntakeCurrent = state.diet.waterIntakeMl;
       final int waterIntakeTarget = state.diet.waterGoalMl;
 
-      final now = DateTime.now();
-      final todayStr =
-          "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
-
-      await _channel.invokeMethod('updateWidgetData', {
+      final payload = <String, dynamic>{
         'todayRoutineName': todayRoutineName,
         'todayRoutineExerciseCount': todayRoutineExerciseCount,
         'todayRoutineExercises': todayRoutineExercises,
         'todayRoutineCompleted': isContinuousDoneToday ||
-            (todayRoutines.isNotEmpty && completedToday.contains(todayRoutines.first.name)),
+            (todayRoutines.isNotEmpty &&
+                completedToday.contains(todayRoutines.first.name)),
         'todayRoutineDate': todayStr,
         'streakWeeks': state.streak.consecutiveWeeks,
         'weeklyGoal': state.streak.weeklyGoal,
@@ -777,7 +912,14 @@ class WatchService {
         'waterIntakeCurrent': waterIntakeCurrent,
         'waterIntakeTarget': waterIntakeTarget,
         'waterIntakeDate': todayStr,
-      });
+        'widgetUpcomingSchedule': json.encode(upcomingSchedule),
+      };
+
+      final serialized = json.encode(payload);
+      if (!force && serialized == _lastSentWidgetDataJson) return;
+      _lastSentWidgetDataJson = serialized;
+
+      await _channel.invokeMethod('updateWidgetData', payload);
     } on PlatformException catch (e) {
       debugPrint("[WatchService] Erro ao sincronizar widgets: $e");
     }

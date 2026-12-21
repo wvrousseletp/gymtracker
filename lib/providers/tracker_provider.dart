@@ -204,7 +204,7 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
       checkAndResetDailyDiet();
       checkAndResetPostponedWorkouts();
       _workoutProvider?.refreshStreak();
-      WatchService.instance.syncWidgetData();
+      WatchService.instance.syncWidgetData(force: true);
       debugPrint(
           '[TrackerProvider] Day changed to $todayStr, reset daily data');
     }
@@ -1137,7 +1137,7 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     await syncActiveWorkoutFromWidget();
     await syncHealthMetrics();
     recalculateWorkoutElapsedTime();
-    await WatchService.instance.syncWidgetData();
+    await WatchService.instance.syncWidgetData(force: true);
   }
 
   void persistActiveWorkoutState() {

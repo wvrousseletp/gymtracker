@@ -9,6 +9,9 @@ import ActivityKit
 #if canImport(WidgetKit)
 import WidgetKit
 #endif
+#if canImport(BackgroundTasks)
+import BackgroundTasks
+#endif
 
 // Swift compatibility stubs for Xcode 16 linker resolution
 @_silgen_name("__swift_FORCE_LOAD_$_swiftCompatibility56")
@@ -79,6 +82,18 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
     }
     UNUserNotificationCenter.current().delegate = self
 
+    #if canImport(BackgroundTasks)
+    if #available(iOS 13.0, *) {
+      BGTaskScheduler.shared.register(forTaskWithIdentifier: "com.vicente.losmooscles.refresh", using: nil) { [weak self] task in
+        guard let refreshTask = task as? BGAppRefreshTask else {
+          task.setTaskCompleted(success: false)
+          return
+        }
+        self?.handleWidgetRefreshTask(refreshTask)
+      }
+    }
+    #endif
+
     return result
   }
 
@@ -113,8 +128,47 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
       self?.endBackgroundTasks()
     }
 
+    // Schedule a single ultra-lightweight refresh for the next local midnight
+    scheduleNextWidgetRefresh()
+
     // Notify Flutter that app is entering background
     methodChannel?.invokeMethod("appDidEnterBackground", arguments: nil)
+  }
+
+  #if canImport(BackgroundTasks)
+  @available(iOS 13.0, *)
+  private func handleWidgetRefreshTask(_ task: BGAppRefreshTask) {
+    scheduleNextWidgetRefresh()
+    task.expirationHandler = {
+      task.setTaskCompleted(success: false)
+    }
+    DispatchQueue.main.async {
+      #if canImport(WidgetKit)
+      if #available(iOS 14.0, *) {
+        WidgetCenter.shared.reloadAllTimelines()
+      }
+      #endif
+      task.setTaskCompleted(success: true)
+    }
+  }
+  #endif
+
+  private func scheduleNextWidgetRefresh() {
+    #if canImport(BackgroundTasks)
+    if #available(iOS 13.0, *) {
+      let request = BGAppRefreshTaskRequest(identifier: "com.vicente.losmooscles.refresh")
+      let calendar = Calendar.current
+      let startOfToday = calendar.startOfDay(for: Date())
+      let nextMidnight = calendar.date(byAdding: .day, value: 1, to: startOfToday)?.addingTimeInterval(60)
+        ?? Date().addingTimeInterval(3600)
+      request.earliestBeginDate = nextMidnight
+      do {
+        try BGTaskScheduler.shared.submit(request)
+      } catch {
+        print("[AppDelegate] Could not schedule widget refresh task: \(error.localizedDescription)")
+      }
+    }
+    #endif
   }
 
   override func applicationWillEnterForeground(_ application: UIApplication) {
@@ -451,6 +505,9 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         if let waterIntakeDate = args["waterIntakeDate"] as? String {
           sharedDefaults?.set(waterIntakeDate, forKey: "waterIntakeDate")
           sharedDefaults?.set(waterIntakeDate, forKey: "cached_water_date")
+        }
+        if let upcomingSchedule = args["widgetUpcomingSchedule"] as? String {
+          sharedDefaults?.set(upcomingSchedule, forKey: "widgetUpcomingSchedule")
         }
         sharedDefaults?.synchronize()
         

@@ -18,6 +18,20 @@ struct TodayRoutineEntry: TimelineEntry {
     let waterTargetMl: Int
 }
 
+private struct ScheduledRoutinePayload: Decodable {
+    let name: String
+    let exerciseCount: Int
+    let exercises: [String]
+}
+
+private func isSameISOWeek(_ a: Date, _ b: Date) -> Bool {
+    var isoCalendar = Calendar(identifier: .iso8601)
+    isoCalendar.timeZone = Calendar.current.timeZone
+    let compA = isoCalendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: a)
+    let compB = isoCalendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: b)
+    return compA.yearForWeekOfYear == compB.yearForWeekOfYear && compA.weekOfYear == compB.weekOfYear
+}
+
 struct TodayRoutineProvider: TimelineProvider {
     func placeholder(in context: Context) -> TodayRoutineEntry {
         TodayRoutineEntry(
@@ -55,22 +69,52 @@ struct TodayRoutineProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodayRoutineEntry>) -> ()) {
         let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
         let standardDefaults = UserDefaults.standard
+        let now = Date()
+        let calendar = Calendar.current
+        let startOfToday = calendar.startOfDay(for: now)
+
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.dateFormat = "yyyy-MM-dd"
-        let todayStr = formatter.string(from: Date())
+        let todayStr = formatter.string(from: now)
 
-        let routineName = sharedDefaults?.string(forKey: "todayRoutineName") ?? "Dia de Descanso"
-        let count = sharedDefaults?.integer(forKey: "todayRoutineExerciseCount") ?? 0
-        let exercises = sharedDefaults?.stringArray(forKey: "todayRoutineExercises") ?? []
-        let savedDate = sharedDefaults?.string(forKey: "todayRoutineDate") ?? ""
-        let isCompletedToday = (savedDate == todayStr) && (sharedDefaults?.bool(forKey: "todayRoutineCompleted") ?? false)
+        var upcomingSchedule: [String: ScheduledRoutinePayload]? = nil
+        if let rawSchedule = sharedDefaults?.string(forKey: "widgetUpcomingSchedule"),
+           let data = rawSchedule.data(using: .utf8) {
+            upcomingSchedule = try? JSONDecoder().decode([String: ScheduledRoutinePayload].self, from: data)
+        }
+
+        let storedRoutineName = sharedDefaults?.string(forKey: "todayRoutineName") ?? "Dia de Descanso"
+        let storedCount = sharedDefaults?.integer(forKey: "todayRoutineExerciseCount") ?? 0
+        let storedExercises = sharedDefaults?.stringArray(forKey: "todayRoutineExercises") ?? []
+        let savedDateStr = sharedDefaults?.string(forKey: "todayRoutineDate") ?? ""
+        let savedDate = formatter.date(from: savedDateStr)
+        let isSavedFromToday = (savedDateStr == todayStr)
+        let isSavedInCurrentWeek: Bool = {
+            guard let savedDate = savedDate else { return true }
+            return isSameISOWeek(savedDate, now)
+        }()
+
+        let todayScheduled = upcomingSchedule?[todayStr]
+        let routineName: String = isSavedFromToday
+            ? storedRoutineName
+            : (todayScheduled?.name ?? (upcomingSchedule != nil ? "Dia de Descanso" : storedRoutineName))
+        let count: Int = isSavedFromToday
+            ? storedCount
+            : (todayScheduled?.exerciseCount ?? (upcomingSchedule != nil ? 0 : storedCount))
+        let exercises: [String] = isSavedFromToday
+            ? storedExercises
+            : (todayScheduled?.exercises ?? (upcomingSchedule != nil ? [] : storedExercises))
+
+        let isCompletedToday = isSavedFromToday && (sharedDefaults?.bool(forKey: "todayRoutineCompleted") ?? false)
         let streakWeeks = sharedDefaults?.integer(forKey: "widgetStreakWeeks") ?? 0
         var weeklyGoal = sharedDefaults?.integer(forKey: "widgetWeeklyGoal") ?? 5
         if weeklyGoal <= 0 { weeklyGoal = 5 }
-        let currentWeekCount = sharedDefaults?.integer(forKey: "widgetCurrentWeekCount") ?? 0
-        let weekdaysTrained = sharedDefaults?.array(forKey: "widgetWeekdaysTrained") as? [Int] ?? []
+        let storedWeekCount = sharedDefaults?.integer(forKey: "widgetCurrentWeekCount") ?? 0
+        let storedWeekdaysTrained = sharedDefaults?.array(forKey: "widgetWeekdaysTrained") as? [Int] ?? []
+        let currentWeekCount = isSavedInCurrentWeek ? storedWeekCount : 0
+        let weekdaysTrained = isSavedInCurrentWeek ? storedWeekdaysTrained : []
 
         let waterDate = sharedDefaults?.string(forKey: "waterIntakeDate")
             ?? sharedDefaults?.string(forKey: "cached_water_date")
@@ -91,36 +135,66 @@ struct TodayRoutineProvider: TimelineProvider {
             waterTarget = 2000
         }
 
-        let entry = TodayRoutineEntry(
-            date: Date(),
-            routineName: routineName,
-            exerciseCount: count,
-            exercises: exercises,
-            isCompletedToday: isCompletedToday,
-            streakWeeks: streakWeeks,
-            weeklyGoal: weeklyGoal,
-            currentWeekCount: currentWeekCount,
-            weekdaysTrained: weekdaysTrained,
-            waterCurrentMl: waterCurrent,
-            waterTargetMl: waterTarget
-        )
-        let startOfToday = Calendar.current.startOfDay(for: Date())
-        let nextMidnight = Calendar.current.date(byAdding: .day, value: 1, to: startOfToday) ?? Date().addingTimeInterval(3600)
-        let isNextDayMonday = Calendar.current.component(.weekday, from: nextMidnight) == 2
-        let midnightEntry = TodayRoutineEntry(
-            date: nextMidnight,
-            routineName: routineName,
-            exerciseCount: count,
-            exercises: exercises,
-            isCompletedToday: false,
-            streakWeeks: streakWeeks,
-            weeklyGoal: weeklyGoal,
-            currentWeekCount: isNextDayMonday ? 0 : currentWeekCount,
-            weekdaysTrained: isNextDayMonday ? [] : weekdaysTrained,
-            waterCurrentMl: 0,
-            waterTargetMl: waterTarget
-        )
-        let timeline = Timeline(entries: [entry, midnightEntry], policy: .after(nextMidnight))
+        var entries: [TodayRoutineEntry] = [
+            TodayRoutineEntry(
+                date: now,
+                routineName: routineName,
+                exerciseCount: count,
+                exercises: exercises,
+                isCompletedToday: isCompletedToday,
+                streakWeeks: streakWeeks,
+                weeklyGoal: weeklyGoal,
+                currentWeekCount: currentWeekCount,
+                weekdaysTrained: weekdaysTrained,
+                waterCurrentMl: waterCurrent,
+                waterTargetMl: waterTarget
+            )
+        ]
+
+        // Pre-render the next 6 midnights so the widget rolls over automatically without opening the app.
+        for dayOffset in 1...6 {
+            guard let futureMidnight = calendar.date(byAdding: .day, value: dayOffset, to: startOfToday) else {
+                continue
+            }
+            let futureDateStr = formatter.string(from: futureMidnight)
+            let sameWeek = isSameISOWeek(startOfToday, futureMidnight)
+            let futureScheduled = upcomingSchedule?[futureDateStr]
+
+            let fName: String
+            let fCount: Int
+            let fExercises: [String]
+            if let scheduled = futureScheduled {
+                fName = scheduled.name
+                fCount = scheduled.exerciseCount
+                fExercises = scheduled.exercises
+            } else if upcomingSchedule != nil {
+                fName = "Dia de Descanso"
+                fCount = 0
+                fExercises = []
+            } else {
+                fName = storedRoutineName
+                fCount = storedCount
+                fExercises = storedExercises
+            }
+
+            entries.append(TodayRoutineEntry(
+                date: futureMidnight,
+                routineName: fName,
+                exerciseCount: fCount,
+                exercises: fExercises,
+                isCompletedToday: false,
+                streakWeeks: streakWeeks,
+                weeklyGoal: weeklyGoal,
+                currentWeekCount: sameWeek ? currentWeekCount : 0,
+                weekdaysTrained: sameWeek ? weekdaysTrained : [],
+                waterCurrentMl: 0,
+                waterTargetMl: waterTarget
+            ))
+        }
+
+        let nextMidnight = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now.addingTimeInterval(3600)
+        // Single daily refresh policy keeps battery impact near zero while rolling the 7-day window.
+        let timeline = Timeline(entries: entries, policy: .after(nextMidnight))
         completion(timeline)
     }
 }
@@ -174,7 +248,7 @@ struct TodayRoutineWidgetView: View {
 
     private var todayIsoWeekday: Int {
         // Calendar.weekday: 1=Sun, 2=Mon..7=Sat -> Dart weekday: 1=Mon..7=Sun
-        let cal = Calendar.current.component(.weekday, from: Date())
+        let cal = Calendar.current.component(.weekday, from: entry.date)
         return cal == 1 ? 7 : cal - 1
     }
 
@@ -533,11 +607,15 @@ struct WaterIntakeProvider: TimelineProvider {
         let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
         let standardDefaults = UserDefaults.standard
 
+        let now = Date()
+        let calendar = Calendar.current
+        let startOfToday = calendar.startOfDay(for: now)
+
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.dateFormat = "yyyy-MM-dd"
-        let todayStr = formatter.string(from: Date())
+        let todayStr = formatter.string(from: now)
         let savedDate = sharedDefaults?.string(forKey: "waterIntakeDate")
             ?? sharedDefaults?.string(forKey: "cached_water_date")
             ?? standardDefaults.string(forKey: "waterIntakeDate")
@@ -577,11 +655,17 @@ struct WaterIntakeProvider: TimelineProvider {
             target = 2000
         }
 
-        let startOfToday = Calendar.current.startOfDay(for: Date())
-        let nextMidnight = Calendar.current.date(byAdding: .day, value: 1, to: startOfToday) ?? Date().addingTimeInterval(3600)
-        let entry = WaterIntakeEntry(date: Date(), currentMl: current, targetMl: target)
-        let midnightEntry = WaterIntakeEntry(date: nextMidnight, currentMl: 0, targetMl: target)
-        let timeline = Timeline(entries: [entry, midnightEntry], policy: .after(nextMidnight))
+        var entries: [WaterIntakeEntry] = [
+            WaterIntakeEntry(date: now, currentMl: current, targetMl: target)
+        ]
+        for dayOffset in 1...6 {
+            if let futureMidnight = calendar.date(byAdding: .day, value: dayOffset, to: startOfToday) {
+                entries.append(WaterIntakeEntry(date: futureMidnight, currentMl: 0, targetMl: target))
+            }
+        }
+
+        let nextMidnight = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now.addingTimeInterval(3600)
+        let timeline = Timeline(entries: entries, policy: .after(nextMidnight))
         completion(timeline)
     }
 }
