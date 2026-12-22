@@ -933,15 +933,33 @@ class _PlannerScreenState extends State<PlannerScreen> {
             Routine? todayRoutine;
             if (isContinuous) {
               if (state.continuousBlocks.isNotEmpty) {
-                final idx = state.settings.continuousListCurrentIndex
-                    .clamp(0, state.continuousBlocks.length - 1);
-                final block = state.continuousBlocks[idx];
-                for (final raw in block.routineIds) {
-                  final rId = raw.startsWith('routine:') ? raw.substring(8) : raw;
-                  final found = state.routines.where((r) => r.id == rId).firstOrNull;
-                  if (found != null) {
-                    todayRoutine = found;
-                    break;
+                final flatLen = provider.flatContinuousList.length;
+                if (flatLen > 0) {
+                  final flatIdx =
+                      state.settings.continuousListCurrentIndex % flatLen;
+                  int offset = 0;
+                  WorkoutBlock? currentBlock;
+                  for (final b in state.continuousBlocks) {
+                    if (b.routineIds.isEmpty) continue;
+                    if (flatIdx >= offset &&
+                        flatIdx < offset + b.routineIds.length) {
+                      currentBlock = b;
+                      break;
+                    }
+                    offset += b.routineIds.length;
+                  }
+                  if (currentBlock != null) {
+                    for (final raw in currentBlock.routineIds) {
+                      final rId =
+                          raw.startsWith('routine:') ? raw.substring(8) : raw;
+                      final found = state.routines
+                          .where((r) => r.id == rId)
+                          .firstOrNull;
+                      if (found != null) {
+                        todayRoutine = found;
+                        break;
+                      }
+                    }
                   }
                 }
               }

@@ -102,6 +102,7 @@ class SettingsState {
   final OrganizationMode organizationMode;
   final int continuousListCurrentIndex;
   final String continuousListRestDate; // yyyy-MM-dd do dia marcado como descanso na lista contínua ('' = nenhum)
+  final String continuousListLastAdvancedDate; // yyyy-MM-dd do último avanço automático de bloco (evita pular 2 blocos no mesmo dia)
   final bool workoutReminderEnabled;
   final int workoutReminderHour;
   final int workoutReminderMinute;
@@ -114,6 +115,7 @@ class SettingsState {
     this.organizationMode = OrganizationMode.fixedDays,
     this.continuousListCurrentIndex = 0,
     this.continuousListRestDate = '',
+    this.continuousListLastAdvancedDate = '',
     this.workoutReminderEnabled = false,
     this.workoutReminderHour = 19,
     this.workoutReminderMinute = 0,
@@ -127,6 +129,7 @@ class SettingsState {
     OrganizationMode? organizationMode,
     int? continuousListCurrentIndex,
     String? continuousListRestDate,
+    String? continuousListLastAdvancedDate,
     bool? workoutReminderEnabled,
     int? workoutReminderHour,
     int? workoutReminderMinute,
@@ -139,6 +142,7 @@ class SettingsState {
       organizationMode: organizationMode ?? this.organizationMode,
       continuousListCurrentIndex: continuousListCurrentIndex ?? this.continuousListCurrentIndex,
       continuousListRestDate: continuousListRestDate ?? this.continuousListRestDate,
+      continuousListLastAdvancedDate: continuousListLastAdvancedDate ?? this.continuousListLastAdvancedDate,
       workoutReminderEnabled: workoutReminderEnabled ?? this.workoutReminderEnabled,
       workoutReminderHour: workoutReminderHour ?? this.workoutReminderHour,
       workoutReminderMinute: workoutReminderMinute ?? this.workoutReminderMinute,
@@ -153,6 +157,7 @@ class SettingsState {
     'organizationMode': organizationModeToString(organizationMode),
     'continuousListCurrentIndex': continuousListCurrentIndex,
     'continuousListRestDate': continuousListRestDate,
+    'continuousListLastAdvancedDate': continuousListLastAdvancedDate,
     'workoutReminderEnabled': workoutReminderEnabled,
     'workoutReminderHour': workoutReminderHour,
     'workoutReminderMinute': workoutReminderMinute,
@@ -166,6 +171,7 @@ class SettingsState {
     organizationMode: json['organizationMode'] != null ? organizationModeFromString(json['organizationMode']) : OrganizationMode.fixedDays,
     continuousListCurrentIndex: (json['continuousListCurrentIndex'] as num?)?.toInt() ?? 0,
     continuousListRestDate: json['continuousListRestDate']?.toString() ?? '',
+    continuousListLastAdvancedDate: json['continuousListLastAdvancedDate']?.toString() ?? '',
     workoutReminderEnabled: json['workoutReminderEnabled'] ?? false,
     workoutReminderHour: (json['workoutReminderHour'] as num?)?.toInt() ?? 19,
     workoutReminderMinute: (json['workoutReminderMinute'] as num?)?.toInt() ?? 0,

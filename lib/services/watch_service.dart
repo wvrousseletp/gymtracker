@@ -742,29 +742,38 @@ class WatchService {
     WorkoutStreak streak,
     List<WorkoutBlock> continuousBlocks, {
     required bool isSameIsoWeek,
+    int continuousBlockOffset = 0,
   }) {
     final mode = settings.organizationMode;
 
     if (mode == OrganizationMode.continuousList) {
       final dateKey = _dateKey(targetDate);
       if (settings.continuousListRestDate == dateKey) return [];
+      final nonEmptyBlocks =
+          continuousBlocks.where((b) => b.routineIds.isNotEmpty).toList();
       final list = continuousBlocks.isNotEmpty
-          ? continuousBlocks.map((b) => b.routineIds).expand((x) => x).toList()
+          ? nonEmptyBlocks.map((b) => b.routineIds).expand((x) => x).toList()
           : (planner['continuous'] ?? []);
       if (list.isEmpty) return [];
       final idx = settings.continuousListCurrentIndex % list.length;
 
       List<String> targetIds = [list[idx]];
-      if (continuousBlocks.isNotEmpty) {
+      if (nonEmptyBlocks.isNotEmpty) {
+        int currentBlockIdx = 0;
         int offset = 0;
-        for (final block in continuousBlocks) {
-          if (block.routineIds.isEmpty) continue;
-          if (idx >= offset && idx < offset + block.routineIds.length) {
-            targetIds = block.routineIds;
+        for (int i = 0; i < nonEmptyBlocks.length; i++) {
+          final len = nonEmptyBlocks[i].routineIds.length;
+          if (idx >= offset && idx < offset + len) {
+            currentBlockIdx = i;
             break;
           }
-          offset += block.routineIds.length;
+          offset += len;
         }
+        final targetBlockIdx =
+            (currentBlockIdx + continuousBlockOffset) % nonEmptyBlocks.length;
+        targetIds = nonEmptyBlocks[targetBlockIdx].routineIds;
+      } else if (continuousBlockOffset > 0) {
+        targetIds = [list[(idx + continuousBlockOffset) % list.length]];
       }
 
       final List<Routine> resolved = [];
@@ -877,6 +886,7 @@ class WatchService {
           state.streak,
           state.continuousBlocks,
           isSameIsoWeek: isSameWeek,
+          continuousBlockOffset: offset,
         );
         if (dayRoutines.isEmpty) {
           upcomingSchedule[key] = {

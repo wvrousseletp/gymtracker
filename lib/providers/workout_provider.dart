@@ -2189,14 +2189,8 @@ class WorkoutProvider extends ChangeNotifier {
     activeWorkout = null;
     _updateStreak();
 
-    // Advance continuous list if needed
-    if (settings.organizationMode == OrganizationMode.continuousList) {
-      final continuousList = flatContinuousList;
-      if (continuousList.isNotEmpty) {
-        setContinuousListIndex(
-            (settings.continuousListCurrentIndex + 1) % continuousList.length);
-      }
-    }
+    // Advance continuous list to the next block (at most once per day)
+    _advanceContinuousBlockIfNeeded();
 
     // Evaluate new badges
     final newlyUnlocked = BadgesService.evaluateNewBadges(
@@ -2293,18 +2287,52 @@ class WorkoutProvider extends ChangeNotifier {
           id: effectiveId, date: startDate);
       addManualWorkoutLog(log);
 
-      // Advance continuous list like finishWorkout does
-      if (settings.organizationMode == OrganizationMode.continuousList) {
-        final continuousList = flatContinuousList;
-        if (continuousList.isNotEmpty) {
-          setContinuousListIndex(
-              (settings.continuousListCurrentIndex + 1) %
-                  continuousList.length);
-        }
-      }
+      // Advance continuous list to the next block (at most once per day)
+      _advanceContinuousBlockIfNeeded();
     } catch (e) {
       debugPrint('[WorkoutProvider] addOfflineWatchWorkout failed: $e');
     }
+  }
+
+  /// Given a flat continuous-list index, returns the first flat index of the
+  /// next non-empty block (wrapping around to 0 at the end).
+  int nextBlockStartIndex(int currentFlatIndex) {
+    final flatList = flatContinuousList;
+    if (flatList.isEmpty) return 0;
+    final idx = currentFlatIndex % flatList.length;
+
+    if (continuousBlocks.isNotEmpty) {
+      int offset = 0;
+      for (final block in continuousBlocks) {
+        if (block.routineIds.isEmpty) continue;
+        final blockEnd = offset + block.routineIds.length;
+        if (idx >= offset && idx < blockEnd) {
+          return blockEnd % flatList.length;
+        }
+        offset = blockEnd;
+      }
+    }
+
+    return (idx + 1) % flatList.length;
+  }
+
+  void _advanceContinuousBlockIfNeeded() {
+    if (settings.organizationMode != OrganizationMode.continuousList) return;
+    final flatList = flatContinuousList;
+    if (flatList.isEmpty) return;
+
+    final todayKey = _todayDateKey();
+    // Avoid skipping two blocks when the user completes 2 workouts from the same block on the same day.
+    if (settings.continuousListLastAdvancedDate == todayKey) return;
+
+    final nextIdx = nextBlockStartIndex(settings.continuousListCurrentIndex);
+    settings = settings.copyWith(
+      continuousListCurrentIndex: nextIdx,
+      continuousListLastAdvancedDate: todayKey,
+    );
+    WatchService.instance
+        .sendTodayRoutines(settings, planner, routines, streak, continuousBlocks);
+    WatchService.instance.syncWidgetData();
   }
 
   Future<List<WorkoutLog>> loadWorkoutHistory() async {
