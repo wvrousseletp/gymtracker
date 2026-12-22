@@ -2981,6 +2981,131 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                                                     ),
                                                   ],
                                                 ),
+                                                if (!isCardio &&
+                                                    ex.sets > 0 &&
+                                                    _executionType !=
+                                                        RoutineExecutionType
+                                                            .circuit) ...[
+                                                  const SizedBox(height: 10),
+                                                  Row(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .center,
+                                                    children: [
+                                                      Text(
+                                                        "Aquec.:",
+                                                        style: TextStyle(
+                                                          color: isDark
+                                                              ? Colors.white54
+                                                              : const Color(
+                                                                  0xFF6E6E73),
+                                                          fontSize: 10.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 8),
+                                                      Expanded(
+                                                        child: Wrap(
+                                                          spacing: 6,
+                                                          runSpacing: 6,
+                                                          children:
+                                                              List.generate(
+                                                                  ex.sets,
+                                                                  (sIdx) {
+                                                            final currentType = (ex
+                                                                            .setTypes !=
+                                                                        null &&
+                                                                    sIdx <
+                                                                        ex.setTypes!
+                                                                            .length)
+                                                                ? ex.setTypes![
+                                                                        sIdx]
+                                                                    .toUpperCase()
+                                                                : 'N';
+                                                            final isWarmup =
+                                                                currentType ==
+                                                                    'W';
+                                                            final warmupColor =
+                                                                isDark
+                                                                    ? Colors
+                                                                        .amberAccent
+                                                                    : const Color(
+                                                                        0xFFD97706);
+                                                            return GestureDetector(
+                                                              onTap: () =>
+                                                                  _toggleWarmupSet(
+                                                                      idx,
+                                                                      sIdx),
+                                                              child:
+                                                                  AnimatedContainer(
+                                                                duration: const Duration(
+                                                                    milliseconds:
+                                                                        150),
+                                                                padding:
+                                                                    const EdgeInsets
+                                                                        .symmetric(
+                                                                        horizontal:
+                                                                            9,
+                                                                        vertical:
+                                                                            4),
+                                                                decoration:
+                                                                    BoxDecoration(
+                                                                  color: isWarmup
+                                                                      ? warmupColor
+                                                                          .withOpacity(
+                                                                              0.18)
+                                                                      : (isDark
+                                                                              ? Colors.white
+                                                                              : Colors.black)
+                                                                          .withOpacity(
+                                                                              0.05),
+                                                                  borderRadius:
+                                                                      BorderRadius
+                                                                          .circular(
+                                                                              8),
+                                                                  border: Border
+                                                                      .all(
+                                                                    color: isWarmup
+                                                                        ? warmupColor
+                                                                            .withOpacity(0.65)
+                                                                        : (isDark
+                                                                                ? Colors.white
+                                                                                : Colors.black)
+                                                                            .withOpacity(0.10),
+                                                                    width: isWarmup
+                                                                        ? 1.2
+                                                                        : 1.0,
+                                                                  ),
+                                                                ),
+                                                                child: Text(
+                                                                  isWarmup
+                                                                      ? "A${sIdx + 1}"
+                                                                      : "${sIdx + 1}",
+                                                                  style:
+                                                                      TextStyle(
+                                                                    color: isWarmup
+                                                                        ? warmupColor
+                                                                        : (isDark
+                                                                            ? Colors.white70
+                                                                            : const Color(0xFF3C3C43)),
+                                                                    fontSize:
+                                                                        11,
+                                                                    fontWeight: isWarmup
+                                                                        ? FontWeight
+                                                                            .w900
+                                                                        : FontWeight
+                                                                            .w700,
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                            );
+                                                          }),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ],
                                               ],
                                             ],
                                           ),
@@ -3489,6 +3614,23 @@ RoutineExercise _cloneEx(RoutineExercise ex, String? newSupersetId) {
                 (i) => i < cur.rirPerSet!.length ? cur.rirPerSet![i] : null)
             : null,
       );
+    });
+  }
+
+  void _toggleWarmupSet(int exIdx, int setIdx) {
+    final cur = _exercises[exIdx];
+    if (cur.sets <= 0 || setIdx < 0 || setIdx >= cur.sets) return;
+    HapticFeedback.selectionClick();
+    final updatedTypes = List<String>.generate(
+      cur.sets,
+      (i) => (cur.setTypes != null && i < cur.setTypes!.length)
+          ? cur.setTypes![i]
+          : 'N',
+    );
+    updatedTypes[setIdx] =
+        updatedTypes[setIdx].toUpperCase() == 'W' ? 'N' : 'W';
+    setState(() {
+      _exercises[exIdx] = cur.copyWith(setTypes: updatedTypes);
     });
   }
 
