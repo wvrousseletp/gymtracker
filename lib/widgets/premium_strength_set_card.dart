@@ -16,6 +16,8 @@ class PremiumStrengthSetCard extends StatefulWidget {
   final bool isFailure;
   final Color accentColor;
   final VoidCallback onEditTap;
+  final VoidCallback? onEditWeightTap;
+  final VoidCallback? onEditRepsTap;
   final VoidCallback onDoneTap;
   final VoidCallback onFailureTap;
   final void Function(double weight, int reps)? onSaveValues;
@@ -35,6 +37,8 @@ class PremiumStrengthSetCard extends StatefulWidget {
     required this.isFailure,
     required this.accentColor,
     required this.onEditTap,
+    this.onEditWeightTap,
+    this.onEditRepsTap,
     required this.onDoneTap,
     required this.onFailureTap,
     this.onSaveValues,
@@ -1023,11 +1027,14 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                                     width: 1.2,
                                   ),
                                 ),
-                                child: Column(
-                                  children: [
-                                    InkWell(
-                                      onTap: widget.onEditTap,
-                                      borderRadius: BorderRadius.circular(12),
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: widget.onEditWeightTap ?? widget.onEditTap,
+                                  child: Column(
+                                    children: [
+                                      InkWell(
+                                        onTap: widget.onEditWeightTap ?? widget.onEditTap,
+                                        borderRadius: BorderRadius.circular(12),
                                       child: Padding(
                                         padding: const EdgeInsets.symmetric(
                                             vertical: 2),
@@ -1168,6 +1175,7 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                                 ),
                               ),
                             ),
+                            ),
                             const SizedBox(width: 10),
                           ],
 
@@ -1185,11 +1193,14 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                                   width: 1.1,
                                 ),
                               ),
-                              child: Column(
-                                children: [
-                                  InkWell(
-                                    onTap: widget.onEditTap,
-                                    borderRadius: BorderRadius.circular(12),
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: widget.onEditRepsTap ?? widget.onEditTap,
+                                child: Column(
+                                  children: [
+                                    InkWell(
+                                      onTap: widget.onEditRepsTap ?? widget.onEditTap,
+                                      borderRadius: BorderRadius.circular(12),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
                                           vertical: 2),
@@ -1294,6 +1305,7 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                                   ],
                                 ],
                               ),
+                            ),
                             ),
                           ),
                         ],

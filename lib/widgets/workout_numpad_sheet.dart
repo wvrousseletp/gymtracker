@@ -10,6 +10,7 @@ class WorkoutNumpadSheet extends StatefulWidget {
   final bool isTime;
   final String title;
   final String? ghostText;
+  final bool initialEditingWeight;
 
   const WorkoutNumpadSheet({
     super.key,
@@ -18,6 +19,7 @@ class WorkoutNumpadSheet extends StatefulWidget {
     required this.isTime,
     required this.title,
     this.ghostText,
+    this.initialEditingWeight = true,
   });
 
   static Future<Map<String, dynamic>?> show(
@@ -27,6 +29,7 @@ class WorkoutNumpadSheet extends StatefulWidget {
     required bool isTime,
     required String title,
     String? ghostText,
+    bool initialEditingWeight = true,
   }) {
     return showModalBottomSheet<Map<String, dynamic>>(
       context: context,
@@ -38,6 +41,7 @@ class WorkoutNumpadSheet extends StatefulWidget {
         isTime: isTime,
         title: title,
         ghostText: ghostText,
+        initialEditingWeight: initialEditingWeight,
       ),
     );
   }
@@ -47,13 +51,14 @@ class WorkoutNumpadSheet extends StatefulWidget {
 }
 
 class _WorkoutNumpadSheetState extends State<WorkoutNumpadSheet> {
-  bool _editingWeight = false;
+  bool _editingWeight = true;
   String _weightStr = "";
   String _repsStr = "";
 
   @override
   void initState() {
     super.initState();
+    _editingWeight = widget.initialEditingWeight;
     _weightStr = widget.initialWeight == 0
         ? ""
         : widget.initialWeight.toStringAsFixed(1).replaceAll('.0', '');

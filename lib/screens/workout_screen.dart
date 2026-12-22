@@ -5998,6 +5998,93 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                         isTime: ex.measurementType == MeasurementType.time,
                         title: "Editar Série ${setIdx + 1}",
                         ghostText: numpadGhostText,
+                        initialEditingWeight: true,
+                      );
+                      if (result != null) {
+                        widget.provider.updateExerciseSetWeightReps(
+                            exIdx, setIdx, result['weight'], result['reps']);
+                      }
+                    },
+                    onEditWeightTap: () async {
+                      final currentWeight = ex.weightsPerSet != null && setIdx < ex.weightsPerSet!.length
+                          ? ex.weightsPerSet![setIdx]
+                          : ex.weight;
+                      final currentReps = ex.repsPerSet != null && setIdx < ex.repsPerSet!.length
+                          ? ex.repsPerSet![setIdx]
+                          : ex.reps;
+                      String? numpadGhostText;
+                      if (ghostSet != null) {
+                        final double gw = (ghostSet.weightsPerSet != null &&
+                                ghostSet.weightsPerSet!.isNotEmpty)
+                            ? ghostSet.weightsPerSet![setIdx.clamp(
+                                0, ghostSet.weightsPerSet!.length - 1)]
+                            : ghostSet.weight;
+                        final int gr = (ghostSet.repsPerSet != null &&
+                                ghostSet.repsPerSet!.isNotEmpty)
+                            ? ghostSet.repsPerSet![setIdx.clamp(
+                                0, ghostSet.repsPerSet!.length - 1)]
+                            : ghostSet.reps;
+                        final gwStr =
+                            gw.toStringAsFixed(1).replaceAll('.0', '');
+                        if (ex.measurementType == MeasurementType.time) {
+                          numpadGhostText = gr > 0 ? "Último: ${gr}s" : null;
+                        } else if (gw > 0 && gr > 0) {
+                          numpadGhostText = "Último: $gwStr kg × $gr reps";
+                        } else if (gr > 0) {
+                          numpadGhostText = "Último: $gr reps";
+                        }
+                      }
+                      final result = await WorkoutNumpadSheet.show(
+                        context,
+                        initialWeight: currentWeight,
+                        initialReps: currentReps,
+                        isTime: ex.measurementType == MeasurementType.time,
+                        title: "Editar Série ${setIdx + 1}",
+                        ghostText: numpadGhostText,
+                        initialEditingWeight: true,
+                      );
+                      if (result != null) {
+                        widget.provider.updateExerciseSetWeightReps(
+                            exIdx, setIdx, result['weight'], result['reps']);
+                      }
+                    },
+                    onEditRepsTap: () async {
+                      final currentWeight = ex.weightsPerSet != null && setIdx < ex.weightsPerSet!.length
+                          ? ex.weightsPerSet![setIdx]
+                          : ex.weight;
+                      final currentReps = ex.repsPerSet != null && setIdx < ex.repsPerSet!.length
+                          ? ex.repsPerSet![setIdx]
+                          : ex.reps;
+                      String? numpadGhostText;
+                      if (ghostSet != null) {
+                        final double gw = (ghostSet.weightsPerSet != null &&
+                                ghostSet.weightsPerSet!.isNotEmpty)
+                            ? ghostSet.weightsPerSet![setIdx.clamp(
+                                0, ghostSet.weightsPerSet!.length - 1)]
+                            : ghostSet.weight;
+                        final int gr = (ghostSet.repsPerSet != null &&
+                                ghostSet.repsPerSet!.isNotEmpty)
+                            ? ghostSet.repsPerSet![setIdx.clamp(
+                                0, ghostSet.repsPerSet!.length - 1)]
+                            : ghostSet.reps;
+                        final gwStr =
+                            gw.toStringAsFixed(1).replaceAll('.0', '');
+                        if (ex.measurementType == MeasurementType.time) {
+                          numpadGhostText = gr > 0 ? "Último: ${gr}s" : null;
+                        } else if (gw > 0 && gr > 0) {
+                          numpadGhostText = "Último: $gwStr kg × $gr reps";
+                        } else if (gr > 0) {
+                          numpadGhostText = "Último: $gr reps";
+                        }
+                      }
+                      final result = await WorkoutNumpadSheet.show(
+                        context,
+                        initialWeight: currentWeight,
+                        initialReps: currentReps,
+                        isTime: ex.measurementType == MeasurementType.time,
+                        title: "Editar Série ${setIdx + 1}",
+                        ghostText: numpadGhostText,
+                        initialEditingWeight: false,
                       );
                       if (result != null) {
                         widget.provider.updateExerciseSetWeightReps(
