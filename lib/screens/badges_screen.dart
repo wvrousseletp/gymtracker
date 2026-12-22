@@ -83,7 +83,6 @@ class BadgesScreen extends StatelessWidget {
 
             // Progress Header
             GlassCard(
-              useBlur: true,
               borderRadius: 24,
               borderColor: (isDark ? Colors.white : Colors.black).withOpacity(0.06),
               padding: const EdgeInsets.all(24),
@@ -153,7 +152,6 @@ class BadgesScreen extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             GlassCard(
-              useBlur: true,
               borderRadius: 20,
               borderColor: accentColor.withOpacity(0.25),
               padding: const EdgeInsets.all(16),

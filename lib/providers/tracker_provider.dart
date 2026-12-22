@@ -486,6 +486,7 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     final completeState = state!;
     await _syncWithFirebase(completeState, forceDownload: forceDownload);
     _workoutProvider!.refreshStreak();
+    _workoutProvider!.evaluateRetroactiveBadges();
 
     _workoutProvider!.checkAndPopulateDefaultLibrary();
 
@@ -500,9 +501,9 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     final compiledState = state;
     if (compiledState == null || currentUserId.isEmpty) return;
 
-    await _persistence.saveStateJson(
+    await _persistence.saveMainState(
       currentUserId,
-      _persistence.encodeState(compiledState),
+      compiledState,
     );
 
     await _persistence.saveWorkoutsHistoryJson(
@@ -575,9 +576,9 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
       PlannerState remoteState, Profile? remoteProfile) async {
     _applyStateToSubproviders(remoteState);
     _workoutProvider!.checkAndPopulateDefaultLibrary();
-    await _persistence.saveStateJson(
+    await _persistence.saveMainState(
       currentUserId,
-      _persistence.encodeState(remoteState),
+      remoteState,
     );
     // Persist workout logs history separately to disk so that local cache matches merged cloud data
     await _persistence.saveWorkoutsHistoryJson(
@@ -723,9 +724,9 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _workoutProvider!.updateHealthMetrics(heartRate, activeCalories);
   }
 
-  void finishWorkout(int duration, int rpeValue, String notes) {
-    if (_workoutProvider == null) return;
-    _workoutProvider!.finishWorkout(duration, rpeValue, notes);
+  List<String> finishWorkout(int duration, int rpeValue, String notes) {
+    if (_workoutProvider == null) return const [];
+    return _workoutProvider!.finishWorkout(duration, rpeValue, notes);
   }
 
   void addManualWorkoutLog(WorkoutLog log) {

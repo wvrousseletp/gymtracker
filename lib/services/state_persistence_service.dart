@@ -104,6 +104,24 @@ class StatePersistenceService {
     }
   }
 
+  /// Saves the main PlannerState JSON without re-encoding or rewriting history.
+  Future<void> saveMainState(String userId, PlannerState state) async {
+    try {
+      final map = state.toJson();
+      map['history'] = const [];
+      final file = await _getFile('planner_state_$userId.json');
+      await file.writeAsString(json.encode(map));
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        '$_clientUpdatedAtPrefix$userId',
+        DateTime.now().toUtc().toIso8601String(),
+      );
+    } catch (e) {
+      debugPrint('[StatePersistence] Error saving main state: $e');
+    }
+  }
+
   Future<DateTime?> loadClientUpdatedAt(String userId) async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('$_clientUpdatedAtPrefix$userId');

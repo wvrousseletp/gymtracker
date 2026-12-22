@@ -284,6 +284,33 @@ class BadgesService {
     return allBadges.where((b) => !unlockedIds.contains(b.id)).toList();
   }
 
+  /// Returns display metadata (icon, name, description) for any unlocked ID,
+  /// supporting both regular badges in [allBadges] and annual streak trophies
+  /// (`streak_YYYY_Xw`).
+  static ({String icon, String name, String description})? describeUnlockedId(
+      String id) {
+    for (final b in allBadges) {
+      if (b.id == id) {
+        return (icon: b.icon, name: b.name, description: b.description);
+      }
+    }
+    final match = RegExp(r'^streak_(\d{4})_(\d+)w$').firstMatch(id);
+    if (match != null) {
+      final year = match.group(1)!;
+      final weeks = int.tryParse(match.group(2)!) ?? 0;
+      for (final t in annualStreakTrophies) {
+        if (t.weeks == weeks) {
+          return (
+            icon: t.icon,
+            name: '${t.name} ($year)',
+            description: t.description,
+          );
+        }
+      }
+    }
+    return null;
+  }
+
   /// Evaluates conditions and returns a list of newly unlocked badge IDs.
   static List<String> evaluateNewBadges({
     required List<WorkoutLog> history,

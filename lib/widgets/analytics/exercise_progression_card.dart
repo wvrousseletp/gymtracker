@@ -43,7 +43,6 @@ class _ExerciseProgressionCardState extends State<ExerciseProgressionCard> {
     }
 
     return GlassCard(
-      useBlur: true,
       borderColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08),
       borderRadius: 24,
       padding: const EdgeInsets.all(20),

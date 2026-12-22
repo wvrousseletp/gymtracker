@@ -1831,12 +1831,6 @@ class WorkoutProvider extends ChangeNotifier {
       warmupDurationSeconds:
           isWarmupTimer ? seconds : active.warmupDurationSeconds,
     );
-
-    onStateChanged?.call(); // Salva sem chamar rebuild geral
-
-    if (!isWarmupTimer && seconds % 5 == 0) {
-      WatchService.instance.sendActiveWorkout(activeWorkout!);
-    }
   }
 
   void setCurrentExerciseIndex(int index) {
@@ -2169,8 +2163,23 @@ class WorkoutProvider extends ChangeNotifier {
     return log;
   }
 
-  void finishWorkout(int duration, int rpeValue, String notes) {
-    if (activeWorkout == null) return;
+  List<String> evaluateRetroactiveBadges() {
+    if (history.isEmpty) return const [];
+    final newlyUnlocked = BadgesService.evaluateNewBadges(
+      history: history,
+      currentUnlocked: unlockedBadgeIds,
+      streak: streak,
+      library: library,
+    );
+    if (newlyUnlocked.isNotEmpty) {
+      unlockedBadgeIds = List.from(unlockedBadgeIds)..addAll(newlyUnlocked);
+      _save();
+    }
+    return newlyUnlocked;
+  }
+
+  List<String> finishWorkout(int duration, int rpeValue, String notes) {
+    if (activeWorkout == null) return const [];
     RestTimerService.instance.clear();
 
     final active = activeWorkout!;
@@ -2201,7 +2210,6 @@ class WorkoutProvider extends ChangeNotifier {
     );
     if (newlyUnlocked.isNotEmpty) {
       unlockedBadgeIds = List.from(unlockedBadgeIds)..addAll(newlyUnlocked);
-      // Optional: trigger some UI alert / snackbar from the UI layer by listening to a new event or state
     }
 
     _save();
@@ -2217,6 +2225,8 @@ class WorkoutProvider extends ChangeNotifier {
       date: log.date,
       calories: log.activeCalories,
     ));
+
+    return newlyUnlocked;
   }
 
   void addManualWorkoutLog(WorkoutLog log) {

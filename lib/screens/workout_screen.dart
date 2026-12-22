@@ -20,6 +20,7 @@ import '../widgets/speech_notes_dialog.dart';
 
 import '../widgets/profile_avatar.dart';
 import '../utils/app_theme.dart';
+import '../utils/pr_utils.dart';
 import '../utils/workout_starter.dart';
 import '../services/rest_timer_service.dart';
 import '../widgets/premium_strength_set_card.dart';
@@ -6677,22 +6678,52 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
       if (doneCount == 0 || ex.isCardio) continue;
 
       final lastPerf = workoutProv?.getLastPerformance(ex.name);
+      final existingPr = workoutProv?.prs[ex.name];
+      double bestW = -1;
+      int bestR = 0;
+      if (existingPr != null && existingPr.weight > 0) {
+        bestW = existingPr.weight;
+        bestR = existingPr.reps;
+      } else if (lastPerf != null && lastPerf.weight > 0) {
+        bestW = lastPerf.weight;
+        bestR = lastPerf.reps;
+      }
+
       bool beatPr = false;
       for (int i = 0; i < ex.setsState.length; i++) {
         if (!ex.setsState[i]) continue;
-        final w = (ex.weightsPerSet != null && i < ex.weightsPerSet!.length)
-            ? ex.weightsPerSet![i]
-            : ex.weight;
-        final r = (ex.repsPerSet != null && i < ex.repsPerSet!.length)
-            ? ex.repsPerSet![i]
-            : ex.reps;
-        sessionVolume += w * r;
-        if (lastPerf != null && w > 0 && r > 0) {
-          final curr1Rm = w * (1.0 + r / 30.0);
-          final prev1Rm = lastPerf.weight * (1.0 + lastPerf.reps / 30.0);
-          if (w > lastPerf.weight || curr1Rm > prev1Rm) {
-            beatPr = true;
-          }
+        final setType = (ex.setTypes != null && i < ex.setTypes!.length)
+            ? ex.setTypes![i].toUpperCase()
+            : 'N';
+        if (setType == 'W') continue;
+
+        final double w =
+            (ex.weightsPerSet != null && i < ex.weightsPerSet!.length)
+                ? ex.weightsPerSet![i]
+                : ex.weight;
+        final int plannedR =
+            (ex.repsPerSet != null && i < ex.repsPerSet!.length)
+                ? ex.repsPerSet![i]
+                : ex.reps;
+        final bool isFail =
+            i < ex.failureReport.length && ex.failureReport[i];
+        final int? failRepsVal =
+            i < ex.failureReps.length ? ex.failureReps[i] : null;
+        final int actualR =
+            (isFail && failRepsVal != null && failRepsVal > 0)
+                ? failRepsVal
+                : plannedR;
+
+        sessionVolume += w * actualR;
+        if (ex.measurementType != MeasurementType.time &&
+            bestW > 0 &&
+            isStrengthSetBetter(
+              weight: w,
+              reps: actualR,
+              bestWeight: bestW,
+              bestReps: bestR,
+            )) {
+          beatPr = true;
         }
       }
       if (beatPr) prExerciseNames.add(ex.name);
@@ -6745,16 +6776,48 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
       return;
     }
 
-    // Comparativo com o último treino de mesmo nome
+    // Comparativo com o último treino de mesmo nome (usa volume real por série)
     double? prevSameVolume;
     for (final log in (workoutProv?.history ?? const <WorkoutLog>[])) {
       if (log.isRestDayLog) continue;
       if (log.name.trim().toLowerCase() == active.name.trim().toLowerCase()) {
+        if (log.totalWeight > 0) {
+          prevSameVolume = log.totalWeight;
+          break;
+        }
         double vol = 0;
         for (final ex in log.exercises) {
           final isCardioEx = ex.muscle.toLowerCase().contains('cardio') ||
               (ex.performedCardios?.isNotEmpty ?? false);
-          if (!isCardioEx && ex.completedSets > 0) {
+          if (isCardioEx || ex.completedSets <= 0) continue;
+
+          if (ex.weightsPerSet != null && ex.weightsPerSet!.isNotEmpty) {
+            for (int i = 0; i < ex.weightsPerSet!.length; i++) {
+              final setType = (ex.setTypes != null && i < ex.setTypes!.length)
+                  ? ex.setTypes![i].toUpperCase()
+                  : 'N';
+              if (setType == 'W') continue;
+              final w = ex.weightsPerSet![i];
+              final int plannedR =
+                  (ex.repsPerSet != null && i < ex.repsPerSet!.length)
+                      ? ex.repsPerSet![i]
+                      : ex.reps;
+              final bool isFail = ex.failureReport != null &&
+                  i < ex.failureReport!.length &&
+                  ex.failureReport![i];
+              final int? failRepsVal = (ex.failureReps != null &&
+                      i < ex.failureReps!.length)
+                  ? ex.failureReps![i]
+                  : null;
+              final int actualR =
+                  (isFail && failRepsVal != null && failRepsVal > 0)
+                      ? failRepsVal
+                      : plannedR;
+              if (w > 0 && actualR > 0) {
+                vol += w * actualR;
+              }
+            }
+          } else {
             vol += ex.weight * ex.reps * ex.completedSets;
           }
         }
@@ -6776,6 +6839,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
         .toList();
 
     bool updateRoutineGoals = modifiedExercises.isNotEmpty;
+    final notesController = TextEditingController();
     final pendingSets = totalSets - completedSets;
     final durationLabel = _formatDuration(_workoutDurationNotifier.value);
     final volLabel = sessionVolume >= 1000
@@ -7050,6 +7114,51 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                     ),
                   ],
 
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: notesController,
+                    maxLines: 2,
+                    minLines: 1,
+                    textInputAction: TextInputAction.done,
+                    style: TextStyle(color: textColor, fontSize: 12.5),
+                    decoration: InputDecoration(
+                      hintText: "Anotação rápida do treino (opcional)...",
+                      hintStyle: TextStyle(
+                        color: mutedColor.withOpacity(0.8),
+                        fontSize: 12,
+                      ),
+                      prefixIcon: Icon(
+                        Icons.edit_note_rounded,
+                        size: 18,
+                        color: mutedColor,
+                      ),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      filled: true,
+                      fillColor: (isDark ? Colors.white : Colors.black)
+                          .withOpacity(0.04),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(
+                          color: (isDark ? Colors.white : Colors.black)
+                              .withOpacity(0.1),
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(
+                          color: (isDark ? Colors.white : Colors.black)
+                              .withOpacity(0.1),
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: accentColor, width: 1.2),
+                      ),
+                    ),
+                  ),
+
                   const SizedBox(height: 18),
                   Row(
                     children: [
@@ -7081,12 +7190,27 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                                 modifiedExercises.isNotEmpty) {
                               workoutProv?.applyAllModifiedExercisesToRoutine();
                             }
+                            final workoutNotes = notesController.text.trim();
+                            final rootNav =
+                                Navigator.of(context, rootNavigator: true);
                             Navigator.pop(dialogCtx, true);
-                            widget.provider.finishWorkout(
+                            final newlyUnlocked =
+                                widget.provider.finishWorkout(
                               _workoutDurationNotifier.value,
                               8,
-                              "",
+                              workoutNotes,
                             );
+                            if (newlyUnlocked.isNotEmpty) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (rootNav.mounted) {
+                                  _showUnlockedBadgesDialog(
+                                    rootNav.context,
+                                    newlyUnlocked,
+                                    accentColor,
+                                  );
+                                }
+                              });
+                            }
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: accentColor,
@@ -7115,7 +7239,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
       if ((result == null || result == false) && mounted) {
         _autoFinishDialogShowing = false;
       }
-    });
+    }).whenComplete(() => notesController.dispose());
   }
 
   String _formatDuration(int totalSeconds) {
@@ -7133,3 +7257,184 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
 
 
 }
+
+void _showUnlockedBadgesDialog(
+  BuildContext context,
+  List<String> badgeIds,
+  Color accentColor,
+) {
+  final items = badgeIds
+      .map(BadgesService.describeUnlockedId)
+      .whereType<({String icon, String name, String description})>()
+      .toList();
+  if (items.isEmpty) return;
+
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final textColor = isDark ? Colors.white : const Color(0xFF1C1C1E);
+  final mutedColor = isDark ? Colors.white70 : const Color(0xFF6E6E73);
+  final ctaTextColor =
+      accentColor.computeLuminance() > 0.5 ? Colors.black : Colors.white;
+  final isPlural = items.length > 1;
+
+  showDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    builder: (dialogCtx) => Dialog(
+      backgroundColor: Colors.transparent,
+      child: GlassCard(
+        useBlur: true,
+        borderColor: accentColor.withOpacity(0.35),
+        borderRadius: 24,
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: accentColor.withOpacity(0.16),
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  isPlural ? "🎉" : items.first.icon,
+                  style: const TextStyle(fontSize: 32),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              isPlural ? "Novas Conquistas!" : "Nova Conquista!",
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: textColor,
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              isPlural
+                  ? "Você desbloqueou ${items.length} conquistas neste treino:"
+                  : "Você acabou de desbloquear uma nova medalha:",
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: mutedColor,
+                fontSize: 12.5,
+              ),
+            ),
+            const SizedBox(height: 14),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 240),
+              child: SingleChildScrollView(
+                child: Column(
+                  children: items.map((item) {
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: (isDark ? Colors.white : Colors.black)
+                            .withOpacity(0.05),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: accentColor.withOpacity(0.25),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Text(item.icon,
+                              style: const TextStyle(fontSize: 22)),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.name,
+                                  style: TextStyle(
+                                    color: textColor,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  item.description,
+                                  style: TextStyle(
+                                    color: mutedColor,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () {
+                      Navigator.pop(dialogCtx);
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              BadgesScreen(accentColor: accentColor),
+                        ),
+                      );
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: textColor,
+                      side: BorderSide(
+                        color: (isDark ? Colors.white : Colors.black)
+                            .withOpacity(0.18),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    child: const Text(
+                      "Ver Conquistas",
+                      style:
+                          TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(dialogCtx),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accentColor,
+                      foregroundColor: ctaTextColor,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    child: const Text(
+                      "Continuar",
+                      style:
+                          TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+

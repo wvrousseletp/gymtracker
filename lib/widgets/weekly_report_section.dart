@@ -583,7 +583,7 @@ class _WeeklyReportSectionState extends State<WeeklyReportSection> {
 
         // Linha do tempo Seg → Dom
         GlassCard(
-          useBlur: true,
+          useBlur: false,
           borderRadius: 20,
           borderColor: subtleBorder,
           padding: const EdgeInsets.all(14),
@@ -878,7 +878,7 @@ class _WeeklyReportSectionState extends State<WeeklyReportSection> {
         if (sortedMuscles.isNotEmpty) ...[
           const SizedBox(height: 12),
           GlassCard(
-            useBlur: true,
+            useBlur: false,
             borderRadius: 20,
             borderColor: subtleBorder,
             padding: const EdgeInsets.all(14),
@@ -1006,7 +1006,7 @@ class _KpiTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GlassCard(
-      useBlur: true,
+      useBlur: false,
       borderRadius: 18,
       borderColor: (isDark ? Colors.white : Colors.black).withOpacity(0.06),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),

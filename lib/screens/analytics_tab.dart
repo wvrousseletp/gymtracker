@@ -293,7 +293,7 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
     }
 
     return GlassCard(
-      useBlur: true,
+      useBlur: false,
       borderColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08),
       borderRadius: 24,
       padding: const EdgeInsets.all(20),
@@ -417,7 +417,7 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
     ];
 
     return GlassCard(
-      useBlur: true,
+      useBlur: false,
       borderColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08),
       borderRadius: 24,
       padding: const EdgeInsets.all(20),
@@ -660,7 +660,7 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
     final accentColor = widget.accentColor;
 
     return GlassCard(
-      useBlur: true,
+      useBlur: false,
       borderColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08),
       borderRadius: 24,
       padding: const EdgeInsets.all(20),
