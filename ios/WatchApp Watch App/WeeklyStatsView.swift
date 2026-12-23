@@ -212,21 +212,22 @@ struct WeeklyStatsView: View {
                         ForEach(0..<7, id: \.self) { dayIndex in
                             let isoWeekday = dayIndex + 1
                             let filled = isDayTrained(isoWeekday: isoWeekday)
+                            let isRest = !filled && (streak.plannedRestDays?.contains(isoWeekday) ?? false)
                             let isToday = isoWeekday == todayIsoWeekday
                             VStack(spacing: 2) {
                                 Circle()
-                                    .fill(filled ? Color.green : Color.white.opacity(0.12))
+                                    .fill(filled ? Color.green : (isRest ? Color.blue.opacity(0.65) : Color.white.opacity(0.12)))
                                     .frame(width: 8, height: 8)
                                     .overlay(
                                         Circle()
                                             .stroke(
-                                                isToday ? Color.orange : (filled ? Color.green.opacity(0.4) : Color.clear),
+                                                isToday ? Color.orange : (filled ? Color.green.opacity(0.4) : (isRest ? Color.blue : Color.clear)),
                                                 lineWidth: isToday ? 1.5 : 1
                                             )
                                     )
                                 Text(weekdayLabels[dayIndex])
-                                    .font(.system(size: 6, weight: isToday ? .bold : .regular))
-                                    .foregroundColor(isToday ? .orange : .gray)
+                                    .font(.system(size: 6, weight: (isToday || isRest) ? .bold : .regular))
+                                    .foregroundColor(isToday ? .orange : (isRest ? .blue : .gray))
                             }
                         }
                         Spacer()

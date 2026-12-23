@@ -896,6 +896,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 final isToday = weekday == todayWeekday;
                 final filled = streak.weekdaysTrained.contains(weekday);
                 final isRest = streak.plannedRestDays.contains(weekday);
+                final restBlue =
+                    isDark ? Colors.lightBlueAccent : const Color(0xFF0284C7);
+                final isRestDot = !filled && isRest;
                 return Container(
                   width: 34,
                   height: 34,
@@ -904,21 +907,29 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                     shape: BoxShape.circle,
                     color: filled
                         ? statusColor.withOpacity(isDark ? 0.24 : 0.15)
-                        : (isDark ? Colors.white : Colors.black)
-                            .withOpacity(0.04),
+                        : (isRestDot
+                            ? Colors.blueAccent
+                                .withOpacity(isDark ? 0.22 : 0.14)
+                            : (isDark ? Colors.white : Colors.black)
+                                .withOpacity(0.04)),
                     border: Border.all(
                       color: isToday
-                          ? textPrimary.withOpacity(0.65)
+                          ? (isRestDot
+                              ? restBlue
+                              : textPrimary.withOpacity(0.65))
                           : (filled
                               ? statusColor.withOpacity(0.8)
-                              : (isDark ? Colors.white : Colors.black)
-                                  .withOpacity(0.08)),
+                              : (isRestDot
+                                  ? Colors.blueAccent
+                                      .withOpacity(isDark ? 0.75 : 0.65)
+                                  : (isDark ? Colors.white : Colors.black)
+                                      .withOpacity(0.08))),
                       width: isToday ? 1.8 : 1.1,
                     ),
                   ),
-                  child: (!filled && isRest)
+                  child: isRestDot
                       ? Icon(Icons.battery_charging_full_rounded,
-                          size: 14, color: mutedColor)
+                          size: 14, color: restBlue)
                       : Text(
                           dayLetters[idx],
                           style: TextStyle(

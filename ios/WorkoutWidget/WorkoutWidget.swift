@@ -14,6 +14,7 @@ struct TodayRoutineEntry: TimelineEntry {
     let weeklyGoal: Int
     let currentWeekCount: Int
     let weekdaysTrained: [Int]
+    let weekdaysRest: [Int]
     let waterCurrentMl: Int
     let waterTargetMl: Int
 }
@@ -44,6 +45,7 @@ struct TodayRoutineProvider: TimelineProvider {
             weeklyGoal: 5,
             currentWeekCount: 3,
             weekdaysTrained: [1, 2, 4],
+            weekdaysRest: [3],
             waterCurrentMl: 1500,
             waterTargetMl: 3000
         )
@@ -60,6 +62,7 @@ struct TodayRoutineProvider: TimelineProvider {
             weeklyGoal: 5,
             currentWeekCount: 3,
             weekdaysTrained: [1, 2, 4],
+            weekdaysRest: [3],
             waterCurrentMl: 1500,
             waterTargetMl: 3000
         )
@@ -113,8 +116,11 @@ struct TodayRoutineProvider: TimelineProvider {
         if weeklyGoal <= 0 { weeklyGoal = 5 }
         let storedWeekCount = sharedDefaults?.integer(forKey: "widgetCurrentWeekCount") ?? 0
         let storedWeekdaysTrained = sharedDefaults?.array(forKey: "widgetWeekdaysTrained") as? [Int] ?? []
+        let storedWeekdaysRest = sharedDefaults?.array(forKey: "widgetWeekdaysRest") as? [Int] ?? []
+        let plannedRestDays = sharedDefaults?.array(forKey: "widgetPlannedRestDays") as? [Int] ?? []
         let currentWeekCount = isSavedInCurrentWeek ? storedWeekCount : 0
         let weekdaysTrained = isSavedInCurrentWeek ? storedWeekdaysTrained : []
+        let weekdaysRest = isSavedInCurrentWeek ? storedWeekdaysRest : plannedRestDays
 
         let waterDate = sharedDefaults?.string(forKey: "waterIntakeDate")
             ?? sharedDefaults?.string(forKey: "cached_water_date")
@@ -146,6 +152,7 @@ struct TodayRoutineProvider: TimelineProvider {
                 weeklyGoal: weeklyGoal,
                 currentWeekCount: currentWeekCount,
                 weekdaysTrained: weekdaysTrained,
+                weekdaysRest: weekdaysRest,
                 waterCurrentMl: waterCurrent,
                 waterTargetMl: waterTarget
             )
@@ -187,6 +194,7 @@ struct TodayRoutineProvider: TimelineProvider {
                 weeklyGoal: weeklyGoal,
                 currentWeekCount: sameWeek ? currentWeekCount : 0,
                 weekdaysTrained: sameWeek ? weekdaysTrained : [],
+                weekdaysRest: sameWeek ? weekdaysRest : plannedRestDays,
                 waterCurrentMl: 0,
                 waterTargetMl: waterTarget
             ))
@@ -259,19 +267,25 @@ struct TodayRoutineWidgetView: View {
             ForEach(0..<7, id: \.self) { idx in
                 let wd = idx + 1
                 let trained = entry.weekdaysTrained.contains(wd)
+                let isRest = !trained && entry.weekdaysRest.contains(wd)
                 let isToday = wd == todayIsoWeekday
+                let restBlue = Color(red: 0.28, green: 0.62, blue: 1.0)
                 ZStack {
                     Circle()
-                        .fill(trained ? themeAccent.opacity(0.24) : Color.white.opacity(0.06))
+                        .fill(trained ? themeAccent.opacity(0.24) : (isRest ? restBlue.opacity(0.24) : Color.white.opacity(0.06)))
                         .frame(width: 15.5, height: 15.5)
-                    if isToday && !trained {
+                    if isRest {
+                        Circle()
+                            .stroke(restBlue.opacity(0.75), lineWidth: 1)
+                            .frame(width: 15.5, height: 15.5)
+                    } else if isToday && !trained {
                         Circle()
                             .stroke(themeAccent.opacity(0.65), lineWidth: 1)
                             .frame(width: 15.5, height: 15.5)
                     }
                     Text(letters[idx])
-                        .font(.system(size: 7.5, weight: trained ? .black : .bold, design: .rounded))
-                        .foregroundColor(trained ? themeAccent : .white.opacity(0.45))
+                        .font(.system(size: 7.5, weight: (trained || isRest) ? .black : .bold, design: .rounded))
+                        .foregroundColor(trained ? themeAccent : (isRest ? restBlue : .white.opacity(0.45)))
                 }
             }
         }

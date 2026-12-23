@@ -907,6 +907,18 @@ class WatchService {
       final int waterIntakeCurrent = state.diet.waterIntakeMl;
       final int waterIntakeTarget = state.diet.waterGoalMl;
 
+      final Set<int> restDaysSet = <int>{...state.streak.plannedRestDays};
+      for (final log in state.history) {
+        if (!log.isRestDayLog) continue;
+        final dt = DateTime.tryParse(log.date);
+        if (dt == null) continue;
+        final local = dt.toLocal();
+        if (_isoWeekKey(local) == currentWeekKey) {
+          restDaysSet.add(local.weekday);
+        }
+      }
+      final List<int> weekdaysRest = restDaysSet.toList()..sort();
+
       final payload = <String, dynamic>{
         'todayRoutineName': todayRoutineName,
         'todayRoutineExerciseCount': todayRoutineExerciseCount,
@@ -919,6 +931,8 @@ class WatchService {
         'weeklyGoal': state.streak.weeklyGoal,
         'currentWeekCount': state.streak.currentWeekCount,
         'weekdaysTrained': state.streak.weekdaysTrained,
+        'weekdaysRest': weekdaysRest,
+        'plannedRestDays': state.streak.plannedRestDays,
         'waterIntakeCurrent': waterIntakeCurrent,
         'waterIntakeTarget': waterIntakeTarget,
         'waterIntakeDate': todayStr,

@@ -494,6 +494,12 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         if let weekdaysTrained = args["weekdaysTrained"] as? [Int] {
           sharedDefaults?.set(weekdaysTrained, forKey: "widgetWeekdaysTrained")
         }
+        if let weekdaysRest = args["weekdaysRest"] as? [Int] {
+          sharedDefaults?.set(weekdaysRest, forKey: "widgetWeekdaysRest")
+        }
+        if let plannedRestDays = args["plannedRestDays"] as? [Int] {
+          sharedDefaults?.set(plannedRestDays, forKey: "widgetPlannedRestDays")
+        }
         if let waterIntakeCurrent = args["waterIntakeCurrent"] as? Int {
           sharedDefaults?.set(waterIntakeCurrent, forKey: "waterIntakeCurrent")
           sharedDefaults?.set(waterIntakeCurrent, forKey: "cached_water_intake")

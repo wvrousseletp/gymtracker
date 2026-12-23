@@ -341,8 +341,11 @@ class _PlannerScreenState extends State<PlannerScreen> {
                 ),
               );
               
-              if (!filled && isPlannedRest) {
-                content = Icon(Icons.battery_charging_full_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)), size: 16);
+              final isRestDot = !filled && isPlannedRest;
+              final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+              final restBlue = isDarkMode ? Colors.lightBlueAccent : const Color(0xFF0284C7);
+              if (isRestDot) {
+                content = Icon(Icons.battery_charging_full_rounded, color: restBlue, size: 16);
               }
 
               return GestureDetector(
@@ -364,14 +367,23 @@ class _PlannerScreenState extends State<PlannerScreen> {
                             center: const Alignment(-0.3, -0.3),
                             radius: 0.8,
                           )
-                        : LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.05),
-                              (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.01),
-                            ],
-                          ),
+                        : (isRestDot
+                            ? RadialGradient(
+                                colors: [
+                                  Colors.blueAccent.withOpacity(isDarkMode ? 0.28 : 0.18),
+                                  Colors.blue.withOpacity(isDarkMode ? 0.10 : 0.06),
+                                ],
+                                center: const Alignment(-0.3, -0.3),
+                                radius: 0.8,
+                              )
+                            : LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  (isDarkMode ? Colors.white : Colors.black).withOpacity(0.05),
+                                  (isDarkMode ? Colors.white : Colors.black).withOpacity(0.01),
+                                ],
+                              )),
                     boxShadow: filled
                         ? [
                             BoxShadow(
@@ -383,10 +395,12 @@ class _PlannerScreenState extends State<PlannerScreen> {
                         : [],
                     border: Border.all(
                       color: isToday
-                          ? Colors.white.withOpacity(0.5)
+                          ? (isRestDot ? restBlue : Colors.white.withOpacity(0.5))
                           : (filled
                               ? primaryColor.withOpacity(0.8)
-                              : (isPlannedRest ? Colors.white.withOpacity(0.15) : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withOpacity(0.08))),
+                              : (isRestDot
+                                  ? Colors.blueAccent.withOpacity(isDarkMode ? 0.75 : 0.65)
+                                  : (isDarkMode ? Colors.white : Colors.black).withOpacity(0.08))),
                       width: isToday ? 2.0 : 1.5,
                     ),
                   ),
@@ -1200,6 +1214,11 @@ class _PlannerScreenState extends State<PlannerScreen> {
                                 : const Color(0xFF0369A1);
                           }
 
+                          final isRestDot = !filled && isPlannedRest;
+                          final restBlue = isDark
+                              ? Colors.lightBlueAccent
+                              : const Color(0xFF0284C7);
+
                           return GestureDetector(
                             onTap: filled && dayData != null
                                 ? () => _showWorkoutSummary(
@@ -1213,23 +1232,31 @@ class _PlannerScreenState extends State<PlannerScreen> {
                                 shape: BoxShape.circle,
                                 color: filled
                                     ? dotColor.withOpacity(isDark ? 0.24 : 0.16)
-                                    : (isDark ? Colors.white : Colors.black)
-                                        .withOpacity(0.04),
+                                    : (isRestDot
+                                        ? Colors.blueAccent
+                                            .withOpacity(isDark ? 0.22 : 0.14)
+                                        : (isDark ? Colors.white : Colors.black)
+                                            .withOpacity(0.04)),
                                 border: Border.all(
                                   color: isToday
-                                      ? textColor.withOpacity(0.65)
+                                      ? (isRestDot
+                                          ? restBlue
+                                          : textColor.withOpacity(0.65))
                                       : (filled
                                           ? dotColor.withOpacity(0.8)
-                                          : (isDark
-                                                  ? Colors.white
-                                                  : Colors.black)
-                                              .withOpacity(0.08)),
+                                          : (isRestDot
+                                              ? Colors.blueAccent.withOpacity(
+                                                  isDark ? 0.75 : 0.65)
+                                              : (isDark
+                                                      ? Colors.white
+                                                      : Colors.black)
+                                                  .withOpacity(0.08))),
                                   width: isToday ? 1.8 : 1.2,
                                 ),
                               ),
-                              child: (!filled && isPlannedRest)
+                              child: isRestDot
                                   ? Icon(Icons.battery_charging_full_rounded,
-                                      color: mutedColor, size: 15)
+                                      color: restBlue, size: 15)
                                   : Text(
                                       dayInitial,
                                       style: TextStyle(
@@ -2865,9 +2892,31 @@ class _PlannerScreenState extends State<PlannerScreen> {
                         flatIndex += rIdx;
 
                         final isCurrent = flatList.isNotEmpty && (flatIndex == (currentIndex % flatList.length));
-                        final int offsetDays = flatList.isNotEmpty
-                            ? (flatIndex - (currentIndex % flatList.length) + flatList.length) % flatList.length
-                            : 0;
+                        final int offsetDays;
+                        if (flatList.isNotEmpty && blocks.isNotEmpty) {
+                          final int curFlat = currentIndex % flatList.length;
+                          int curBlockPos = 0;
+                          int thisBlockPos = 0;
+                          int nonEmptyCount = 0;
+                          int runOffset = 0;
+                          for (int bi = 0; bi < blocks.length; bi++) {
+                            final len = blocks[bi].routineIds.length;
+                            if (len == 0) continue;
+                            if (curFlat >= runOffset && curFlat < runOffset + len) {
+                              curBlockPos = nonEmptyCount;
+                            }
+                            if (bi == blockIdx) {
+                              thisBlockPos = nonEmptyCount;
+                            }
+                            runOffset += len;
+                            nonEmptyCount++;
+                          }
+                          offsetDays = nonEmptyCount > 0
+                              ? (thisBlockPos - curBlockPos + nonEmptyCount) % nonEmptyCount
+                              : 0;
+                        } else {
+                          offsetDays = 0;
+                        }
                         final bool restToday = provider.isContinuousRestToday;
                         final int effectiveOffset = restToday ? offsetDays + 1 : offsetDays;
                         final DateTime estDate = DateTime.now().add(Duration(days: effectiveOffset));
