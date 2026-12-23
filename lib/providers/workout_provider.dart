@@ -1428,7 +1428,7 @@ class WorkoutProvider extends ChangeNotifier {
         newLibExercise.measurementType != MeasurementType.time;
 
     final newEx = ActiveExercise(
-      id: oldEx.id,
+      id: newLibExercise.id,
       name: newLibExercise.name,
       muscle: newLibExercise.muscle,
       executionType: newLibExercise.executionType,
@@ -1442,12 +1442,16 @@ class WorkoutProvider extends ChangeNotifier {
       failureReport: List<bool>.filled(isCardio ? 1 : 3, false),
       isCardio: isCardio,
       allowCardioSets: false,
+      isStationary: newLibExercise.isStationary,
+      isUnilateral: newLibExercise.isUnilateral,
+      supersetId: oldEx.supersetId,
+      supersetNoRest: oldEx.supersetNoRest,
     );
 
-    exercises[index] = newEx;
-    
-    // Auto-fill the newly replaced exercise
-    _applyHistoryToExercises([exercises[index]]);
+    // Auto-fill the newly replaced exercise using its own history
+    final temp = [newEx];
+    _applyHistoryToExercises(temp);
+    exercises[index] = temp.first;
 
     activeWorkout = ActiveWorkoutState(
       name: activeWorkout!.name,

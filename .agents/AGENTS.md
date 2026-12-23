@@ -8,4 +8,5 @@
 
 - **Sempre enviar o plano antes de executar qualquer alteração e aguardar autorização explícita**, mesmo quando o usuário não pedir um plano. Só deixar de seguir essa regra quando o usuário mandar parar.
 - **Explicar o plano sempre em termos práticos (comportamento para quem usa o app)**, sem termos de código (nomes de funções, variáveis, classes ou arquivos técnicos).
+- **Sempre que enviar para o TestFlight, monitorar o pipeline até concluir** para confirmar que deu tudo certo e verificar se é necessária alguma correção.
 
