@@ -1026,6 +1026,20 @@ class WatchService {
     try {
       final payload = Map<String, dynamic>.from(streak.toJson());
       payload['last4WeeksCounts'] = _computeLast4WeeksCounts(streak);
+      final restDays = <int>{...streak.plannedRestDays};
+      final now = DateTime.now();
+      final currentWeekKey = _isoWeekKey(DateTime(now.year, now.month, now.day));
+      final history = _provider?.state?.history ?? const <WorkoutLog>[];
+      for (final log in history) {
+        if (!log.isRestDayLog) continue;
+        final dt = DateTime.tryParse(log.date);
+        if (dt == null) continue;
+        final local = dt.toLocal();
+        if (_isoWeekKey(local) == currentWeekKey) {
+          restDays.add(local.weekday);
+        }
+      }
+      payload['weekdaysRest'] = restDays.toList()..sort();
       await _channel.invokeMethod('updateStreak', payload);
     } on PlatformException catch (e) {
       debugPrint("[WatchService] Erro ao enviar streak: $e");

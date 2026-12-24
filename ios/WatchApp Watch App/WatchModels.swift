@@ -570,12 +570,13 @@ struct WatchStreak: Codable {
     var weeklyCardioMinutes: Int?
     var last4WeeksCounts: [Int]?
     var plannedRestDays: [Int]?
+    var weekdaysRest: [Int]?
 
     enum CodingKeys: String, CodingKey {
-        case currentWeekCount, consecutiveWeeks, lastWorkoutDate, weekdaysTrained, completedTodayRoutines, weeklyGoal, availableFreezes, weeklyCardioMinutes, last4WeeksCounts, plannedRestDays
+        case currentWeekCount, consecutiveWeeks, lastWorkoutDate, weekdaysTrained, completedTodayRoutines, weeklyGoal, availableFreezes, weeklyCardioMinutes, last4WeeksCounts, plannedRestDays, weekdaysRest
     }
 
-    init(currentWeekCount: Int, consecutiveWeeks: Int, lastWorkoutDate: String, weekdaysTrained: [Int] = [], completedTodayRoutines: [String] = [], weeklyGoal: Int? = nil, availableFreezes: Int? = nil, weeklyCardioMinutes: Int? = nil, last4WeeksCounts: [Int]? = nil, plannedRestDays: [Int]? = nil) {
+    init(currentWeekCount: Int, consecutiveWeeks: Int, lastWorkoutDate: String, weekdaysTrained: [Int] = [], completedTodayRoutines: [String] = [], weeklyGoal: Int? = nil, availableFreezes: Int? = nil, weeklyCardioMinutes: Int? = nil, last4WeeksCounts: [Int]? = nil, plannedRestDays: [Int]? = nil, weekdaysRest: [Int]? = nil) {
         self.currentWeekCount = currentWeekCount
         self.consecutiveWeeks = consecutiveWeeks
         self.lastWorkoutDate = lastWorkoutDate
@@ -586,6 +587,7 @@ struct WatchStreak: Codable {
         self.weeklyCardioMinutes = weeklyCardioMinutes
         self.last4WeeksCounts = last4WeeksCounts
         self.plannedRestDays = plannedRestDays
+        self.weekdaysRest = weekdaysRest
     }
 
     init(from decoder: Decoder) throws {
@@ -595,6 +597,7 @@ struct WatchStreak: Codable {
         self.weeklyCardioMinutes = try container.decodeIfPresent(Int.self, forKey: .weeklyCardioMinutes)
         self.last4WeeksCounts = try? container.decodeIfPresent([Int].self, forKey: .last4WeeksCounts)
         self.plannedRestDays = try? container.decodeIfPresent([Int].self, forKey: .plannedRestDays)
+        self.weekdaysRest = try? container.decodeIfPresent([Int].self, forKey: .weekdaysRest)
         currentWeekCount = (try? container.decode(Int.self, forKey: .currentWeekCount)) ?? 0
         consecutiveWeeks = (try? container.decode(Int.self, forKey: .consecutiveWeeks)) ?? 0
         lastWorkoutDate = (try? container.decode(String.self, forKey: .lastWorkoutDate)) ?? ""

@@ -212,7 +212,8 @@ struct WeeklyStatsView: View {
                         ForEach(0..<7, id: \.self) { dayIndex in
                             let isoWeekday = dayIndex + 1
                             let filled = isDayTrained(isoWeekday: isoWeekday)
-                            let isRest = !filled && (streak.plannedRestDays?.contains(isoWeekday) ?? false)
+                            let restList = streak.weekdaysRest ?? streak.plannedRestDays ?? []
+                            let isRest = !filled && restList.contains(isoWeekday)
                             let isToday = isoWeekday == todayIsoWeekday
                             VStack(spacing: 2) {
                                 Circle()

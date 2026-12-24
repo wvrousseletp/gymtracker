@@ -108,6 +108,8 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
   bool get isLoading => _isLoading;
   List<ActiveWorkoutState> get postponedWorkouts =>
       _workoutProvider?.postponedWorkouts ?? [];
+  Set<int> get currentWeekRestDays =>
+      _workoutProvider?.currentWeekRestDays ?? const {};
 
   // Facade delegations
   List<Profile> get profiles => _profileProvider?.profiles ?? [];

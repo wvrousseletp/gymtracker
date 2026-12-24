@@ -315,7 +315,8 @@ class _PlannerScreenState extends State<PlannerScreen> {
               final weekday = dayIndex + 1;
               final isToday = weekday == DateTime.now().weekday;
               final filled = streak.weekdaysTrained.contains(weekday);
-              final isPlannedRest = streak.plannedRestDays.contains(weekday);
+              final isPlannedRest =
+                  provider.currentWeekRestDays.contains(weekday);
               final dayInitial = _daysOfWeek[dayIndex].substring(0, 1).toUpperCase();
               
               final dayData = streak.weekdaysData[weekday];
@@ -1194,7 +1195,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                           final isToday = weekday == todayWeekday;
                           final filled = streak.weekdaysTrained.contains(weekday);
                           final isPlannedRest =
-                              streak.plannedRestDays.contains(weekday);
+                              provider.currentWeekRestDays.contains(weekday);
                           final dayInitial =
                               _daysOfWeek[dayIndex].substring(0, 1).toUpperCase();
                           final dayData = streak.weekdaysData[weekday];

@@ -895,7 +895,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 final weekday = idx + 1;
                 final isToday = weekday == todayWeekday;
                 final filled = streak.weekdaysTrained.contains(weekday);
-                final isRest = streak.plannedRestDays.contains(weekday);
+                final isRest = provider.currentWeekRestDays.contains(weekday);
                 final restBlue =
                     isDark ? Colors.lightBlueAccent : const Color(0xFF0284C7);
                 final isRestDot = !filled && isRest;

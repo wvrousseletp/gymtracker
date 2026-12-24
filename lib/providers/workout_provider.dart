@@ -2688,6 +2688,24 @@ class WorkoutProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Dias de descanso da semana atual (planejados fixos + descansos manuais registrados).
+  Set<int> get currentWeekRestDays {
+    final restDays = <int>{...streak.plannedRestDays};
+    final now = DateTime.now();
+    final thisWeekStart = DateTime(now.year, now.month, now.day - (now.weekday - 1));
+    for (final log in history) {
+      if (!log.isRestDayLog) continue;
+      final parsed = DateTime.tryParse(log.date);
+      if (parsed == null) continue;
+      final local = parsed.toLocal();
+      final dayOnly = DateTime(local.year, local.month, local.day);
+      if (!dayOnly.isBefore(thisWeekStart)) {
+        restDays.add(dayOnly.weekday);
+      }
+    }
+    return restDays;
+  }
+
   void _updateStreak() {
     final now = DateTime.now();
 
