@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/planner_state.dart';
 import '../models/profile.dart';
+import '../models/diet.dart';
 import '../models/workout_log.dart';
 import '../models/routine.dart';
 import '../models/exercise.dart';
@@ -71,6 +72,21 @@ class FirebaseSyncService {
         forceDownload: false,
       ));
     });
+  }
+
+  Future<void> flushPendingSync() async {
+    if (_debounceTimer == null || !_debounceTimer!.isActive) return;
+    _debounceTimer?.cancel();
+    final uid = _pendingUserId;
+    final pendingState = _pendingState;
+    final pendingProfile = _pendingProfile;
+    if (uid == null || pendingState == null || pendingProfile == null) return;
+    await _syncNow(
+      userId: uid,
+      localState: pendingState,
+      profile: pendingProfile,
+      forceDownload: false,
+    );
   }
 
   Future<void> flushSync({
@@ -622,6 +638,17 @@ class FirebaseSyncService {
           }
         }
 
+        final mergedDiet = _mergeDiet(
+          localState.diet,
+          remoteState.diet,
+          localDietTs: localState.fieldUpdatedAt['diet'] ?? '',
+          remoteDietTs: remoteState.fieldUpdatedAt['diet'] ?? '',
+        );
+        final mergedDietHistory = <String, DietHistoryDay>{
+          ...remoteState.dietHistory,
+          ...localState.dietHistory,
+        };
+
         final combinedState = remoteState.copyWith(
           library: combinedLibrary.isNotEmpty
               ? combinedLibrary
@@ -630,6 +657,8 @@ class FirebaseSyncService {
               cloudWorkouts.isNotEmpty ? cloudWorkouts : remoteState.history,
           routines:
               cloudRoutines.isNotEmpty ? cloudRoutines : remoteState.routines,
+          diet: mergedDiet,
+          dietHistory: mergedDietHistory,
           deletedHealthWorkoutIds: {
             ...localState.deletedHealthWorkoutIds,
             ...remoteState.deletedHealthWorkoutIds
@@ -777,10 +806,23 @@ class FirebaseSyncService {
         }
       }
 
+      final mergedDiet = _mergeDiet(
+        localState.diet,
+        remoteState.diet,
+        localDietTs: localState.fieldUpdatedAt['diet'] ?? '',
+        remoteDietTs: remoteState.fieldUpdatedAt['diet'] ?? '',
+      );
+      final mergedDietHistory = <String, DietHistoryDay>{
+        ...remoteState.dietHistory,
+        ...localState.dietHistory,
+      };
+
       var combinedState = remoteState.copyWith(
         library: mergedLibrary,
         history: mergedWorkouts,
         routines: mergedRoutines,
+        diet: mergedDiet,
+        dietHistory: mergedDietHistory,
         deletedHealthWorkoutIds: {
           ...localState.deletedHealthWorkoutIds,
           ...remoteState.deletedHealthWorkoutIds
@@ -823,6 +865,12 @@ class FirebaseSyncService {
           fieldMergeApplied = true;
         }
       }
+      final localDietTs = localState.fieldUpdatedAt['diet'] ?? '';
+      final remoteDietTs = remoteState.fieldUpdatedAt['diet'] ?? '';
+      if (localDietTs.isNotEmpty && localDietTs.compareTo(remoteDietTs) > 0) {
+        mergedFieldTs['diet'] = localDietTs;
+        fieldMergeApplied = true;
+      }
       if (fieldMergeApplied) {
         combinedState =
             combinedState.copyWith(fieldUpdatedAt: mergedFieldTs);
@@ -837,6 +885,51 @@ class FirebaseSyncService {
       }
       return localState;
     }
+  }
+
+  DietState _mergeDiet(
+    DietState local,
+    DietState remote, {
+    required String localDietTs,
+    required String remoteDietTs,
+  }) {
+    final localDate = local.lastDietDate;
+    final remoteDate = remote.lastDietDate;
+
+    // If one side has a newer calendar day (YYYY-MM-DD), keep that day's state.
+    if (localDate.isNotEmpty &&
+        remoteDate.isNotEmpty &&
+        localDate != remoteDate) {
+      return localDate.compareTo(remoteDate) > 0 ? local : remote;
+    }
+
+    // Same day (or missing date): pick base diet by field timestamp, then
+    // resolve water independently by waterUpdatedAtMs so older cloud snapshots
+    // never reset today's water intake.
+    final base = (localDietTs.isNotEmpty && localDietTs.compareTo(remoteDietTs) > 0)
+        ? local
+        : remote;
+
+    int winWater;
+    int winWaterTs;
+    if (local.waterUpdatedAtMs > remote.waterUpdatedAtMs) {
+      winWater = local.waterIntakeMl;
+      winWaterTs = local.waterUpdatedAtMs;
+    } else if (remote.waterUpdatedAtMs > local.waterUpdatedAtMs) {
+      winWater = remote.waterIntakeMl;
+      winWaterTs = remote.waterUpdatedAtMs;
+    } else {
+      // Both legacy (0) or identical timestamp: never regress water downward.
+      winWater = local.waterIntakeMl >= remote.waterIntakeMl
+          ? local.waterIntakeMl
+          : remote.waterIntakeMl;
+      winWaterTs = local.waterUpdatedAtMs;
+    }
+
+    return base.copyWith(
+      waterIntakeMl: winWater,
+      waterUpdatedAtMs: winWaterTs,
+    );
   }
 
   Future<void> updateCloudProfile(String userId, Profile profile) async {

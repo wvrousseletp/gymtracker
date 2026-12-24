@@ -234,6 +234,7 @@ class DietState {
   final List<AbstinenceRecord> abstinence;
   final List<Meal> savedMeals;
   final String lastDietDate;
+  final int waterUpdatedAtMs;
 
   DietState({
     required this.caloriesGoal,
@@ -247,7 +248,10 @@ class DietState {
     required this.abstinence,
     this.savedMeals = const [],
     String? lastDietDate,
-  }) : lastDietDate = lastDietDate ?? _getTodayStr();
+    this.waterUpdatedAtMs = 0,
+  }) : lastDietDate = (lastDietDate != null && lastDietDate.isNotEmpty)
+            ? lastDietDate
+            : _getTodayStr();
 
   static String _getTodayStr() {
     final now = DateTime.now();
@@ -265,11 +269,13 @@ class DietState {
     'fasting': fasting.toJson(),
     'abstinence': abstinence.map((a) => a.toJson()).toList(),
     'lastDietDate': lastDietDate,
+    'waterUpdatedAtMs': waterUpdatedAtMs,
   };
 
   factory DietState.fromJson(Map<String, dynamic> json) {
     final now = DateTime.now();
     final todayStr = "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+    final rawDate = json['lastDietDate']?.toString() ?? '';
     return DietState(
       caloriesGoal: (json['caloriesGoal'] as num?)?.toInt() ?? 2000,
       proteinGoal: (json['proteinGoal'] as num?)?.toDouble() ?? 150.0,
@@ -289,7 +295,8 @@ class DietState {
       savedMeals: json['savedMeals'] != null
           ? (json['savedMeals'] as List).map((m) => Meal.fromJson(m)).toList()
           : [],
-      lastDietDate: json['lastDietDate'] ?? todayStr,
+      lastDietDate: rawDate.isNotEmpty ? rawDate : todayStr,
+      waterUpdatedAtMs: (json['waterUpdatedAtMs'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -305,6 +312,7 @@ class DietState {
     List<AbstinenceRecord>? abstinence,
     List<Meal>? savedMeals,
     String? lastDietDate,
+    int? waterUpdatedAtMs,
   }) {
     return DietState(
       caloriesGoal: caloriesGoal ?? this.caloriesGoal,
@@ -318,6 +326,7 @@ class DietState {
       abstinence: abstinence ?? this.abstinence,
       savedMeals: savedMeals ?? this.savedMeals,
       lastDietDate: lastDietDate ?? this.lastDietDate,
+      waterUpdatedAtMs: waterUpdatedAtMs ?? this.waterUpdatedAtMs,
     );
   }
 }

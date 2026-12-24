@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -408,7 +409,9 @@ class WatchService {
 
       case 'sessionActivated':
         debugPrint("[WatchService] Native session activated, syncing state...");
-        if (_provider != null) {
+        if (_provider != null &&
+            !_provider!.isLoading &&
+            _provider!.currentUserId.isNotEmpty) {
           sendRoutines(_provider!.state?.routines ?? []);
           sendLibrary(_provider!.state?.library ?? []);
           sendPlanner(_provider!.state?.planner ?? {});
@@ -418,13 +421,23 @@ class WatchService {
             sendActiveWorkoutCleared();
           }
 
-          // Envia dados de água para o Watch
-          sendWaterData(
-            _provider!.state?.diet.waterIntakeMl ?? 0,
-            _provider!.state?.diet.waterGoalMl ?? 2000,
-          );
+          // Reconcile widget/watch water before pushing back to avoid overwriting newer edits.
+          unawaited(_provider!.syncWaterFromWidget().then((_) {
+            final currentState = _provider?.state;
+            if (currentState != null && !_provider!.isLoading) {
+              sendWaterData(
+                currentState.diet.waterIntakeMl,
+                currentState.diet.waterGoalMl,
+                updatedAtMs: currentState.diet.waterUpdatedAtMs,
+                clearPendingDelta: false,
+              );
+            }
+          }));
           // Reconcile with Watch-initiated workout persisted in App Group.
           _provider!.syncActiveWorkoutFromWidget();
+        } else {
+          debugPrint(
+              "[WatchService] Skipping sessionActivated sync while state is loading");
         }
         break;
 
@@ -452,8 +465,23 @@ class WatchService {
         break;
 
       case 'updateWaterIntake':
-        final int currentWater = call.arguments as int;
-        _provider?.updateWaterIntake(currentWater);
+        if (call.arguments is Map) {
+          final map = Map<String, dynamic>.from(call.arguments as Map);
+          final int currentWater =
+              (map['waterIntakeMl'] as num?)?.toInt() ?? 0;
+          final String dateStr =
+              map['waterIntakeDate']?.toString() ?? '';
+          final int updatedAtMs =
+              (map['waterUpdatedAtMs'] as num?)?.toInt() ?? 0;
+          _provider?.applyWaterFromWatch(
+            currentWater,
+            dateStr: dateStr,
+            updatedAtMs: updatedAtMs,
+          );
+        } else if (call.arguments is num) {
+          final int currentWater = (call.arguments as num).toInt();
+          _provider?.applyWaterFromWatch(currentWater);
+        }
         break;
 
       case 'changeExercise':
@@ -836,7 +864,11 @@ class WatchService {
 
   Future<void> syncWidgetData({bool force = false}) async {
     try {
-      if (_provider == null || _provider!.isLoading) return;
+      if (_provider == null ||
+          _provider!.isLoading ||
+          _provider!.currentUserId.isEmpty) {
+        return;
+      }
       final state = _provider!.state;
       if (state == null) return;
 
@@ -936,6 +968,8 @@ class WatchService {
         'waterIntakeCurrent': waterIntakeCurrent,
         'waterIntakeTarget': waterIntakeTarget,
         'waterIntakeDate': todayStr,
+        'waterUpdatedAtMs': state.diet.waterUpdatedAtMs,
+        'clearPendingDelta': false,
         'widgetUpcomingSchedule': json.encode(upcomingSchedule),
       };
 
@@ -1010,6 +1044,21 @@ class WatchService {
     }
   }
 
+  Future<Map<String, dynamic>?> getSharedWaterState() async {
+    try {
+      final Map? res =
+          await _channel.invokeMethod<Map>('getSharedWaterState');
+      if (res != null) {
+        return Map<String, dynamic>.from(res);
+      }
+      return null;
+    } on PlatformException catch (e) {
+      debugPrint(
+          "[WatchService] Erro ao buscar estado completo de água compartilhada: $e");
+      return null;
+    }
+  }
+
   Future<Map<String, dynamic>?> getSharedActiveWorkout() async {
     try {
       final Map? res =
@@ -1024,15 +1073,27 @@ class WatchService {
     }
   }
 
-  Future<void> sendWaterData(int current, int target) async {
+  Future<void> sendWaterData(
+    int current,
+    int target, {
+    int? updatedAtMs,
+    bool clearPendingDelta = true,
+  }) async {
     try {
+      if (_provider != null &&
+          (_provider!.isLoading || _provider!.currentUserId.isEmpty)) {
+        return;
+      }
       final now = DateTime.now();
       final todayStr =
           "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+      _lastSentWidgetDataJson = null;
       await _channel.invokeMethod('updateWidgetData', {
         'waterIntakeCurrent': current,
         'waterIntakeTarget': target,
         'waterIntakeDate': todayStr,
+        'waterUpdatedAtMs': updatedAtMs ?? now.millisecondsSinceEpoch,
+        'clearPendingDelta': clearPendingDelta,
       });
     } on PlatformException catch (e) {
       debugPrint(

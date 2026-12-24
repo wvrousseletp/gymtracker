@@ -134,9 +134,11 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
     func syncPendingWidgetWaterIfNeeded() {
         let shared = UserDefaults(suiteName: "group.com.vicente.losmooscles") ?? UserDefaults.standard
         guard shared.bool(forKey: "watch_widget_water_pending_sync") else { return }
+        let todayStr = localTodayString()
+        let savedDate = shared.string(forKey: "cached_water_date") ?? ""
         let widgetWater = shared.integer(forKey: "waterIntakeCurrent")
         shared.set(false, forKey: "watch_widget_water_pending_sync")
-        if widgetWater > 0 {
+        if savedDate == todayStr && widgetWater > 0 {
             DispatchQueue.main.async {
                 self.waterIntakeCurrent = widgetWater
                 self.updateWaterIntake(newAmountMl: widgetWater)
@@ -255,19 +257,8 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
                 self.preloadTodaysRoutines()
             }
 
-            // 2.2 Process water
-            if let waterIntakeCurrent = data["waterIntakeCurrent"] as? Int {
-                self.waterIntakeCurrent = waterIntakeCurrent
-                self.cache.setWaterIntakeCurrent(waterIntakeCurrent)
-            }
-            if let waterIntakeTarget = data["waterIntakeTarget"] as? Int {
-                self.waterIntakeTarget = waterIntakeTarget
-                self.cache.setWaterIntakeTarget(waterIntakeTarget)
-                self.cloudBackup.syncToCloud()
-            }
-            if let waterIntakeDate = data["waterIntakeDate"] as? String {
-                self.cache.setWaterDate(waterIntakeDate)
-            }
+            // 2.2 Process water (validated by date & timestamp to prevent stale context overwrites)
+            self.applyIncomingWater(data, syncCloudOnTarget: true)
             self.cache.scheduleWidgetReload(immediate: false)
 
             let oldWorkout = self.activeWorkout
@@ -369,17 +360,7 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
                         }
                     }
                 case "updateWater":
-                    if let current = data["waterIntakeCurrent"] as? Int {
-                        self.waterIntakeCurrent = current
-                        self.cache.setWaterIntakeCurrent(current)
-                    }
-                    if let target = data["waterIntakeTarget"] as? Int {
-                        self.waterIntakeTarget = target
-                        self.cache.setWaterIntakeTarget(target)
-                    }
-                    if let date = data["waterIntakeDate"] as? String {
-                        self.cache.setWaterDate(date)
-                    }
+                    self.applyIncomingWater(data, syncCloudOnTarget: false)
                     self.cache.scheduleWidgetReload(immediate: false)
 
                 case "clearActiveWorkout", "workoutFinished", "workoutCancelled", "workoutPostponed":
@@ -1037,30 +1018,89 @@ class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
         }
     }
 
+    private func localTodayString(_ date: Date = Date()) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
+    private func applyIncomingWater(_ data: [String: Any], syncCloudOnTarget: Bool) {
+        let todayStr = localTodayString()
+
+        if let waterIntakeTarget = data["waterIntakeTarget"] as? Int, waterIntakeTarget > 0 {
+            self.waterIntakeTarget = waterIntakeTarget
+            self.cache.setWaterIntakeTarget(waterIntakeTarget)
+            if syncCloudOnTarget {
+                self.cloudBackup.syncToCloud()
+            }
+        }
+
+        guard let incomingCurrent = data["waterIntakeCurrent"] as? Int else { return }
+        let incomingDate = data["waterIntakeDate"] as? String ?? ""
+        let incomingUpdatedAtMs = (data["waterUpdatedAtMs"] as? NSNumber)?.int64Value ?? 0
+
+        // Never apply water from a previous day onto today.
+        if !incomingDate.isEmpty && incomingDate != todayStr {
+            return
+        }
+
+        let localDate = self.cache.getWaterDate()
+        let localUpdatedAtMs = self.cache.getWaterUpdatedAtMs()
+        if localDate == todayStr && incomingUpdatedAtMs > 0 && incomingUpdatedAtMs < localUpdatedAtMs {
+            // Stale applicationContext or delayed message: keep the newer local Watch value.
+            return
+        }
+
+        let effectiveTs = incomingUpdatedAtMs > 0
+            ? incomingUpdatedAtMs
+            : Int64(Date().timeIntervalSince1970 * 1000)
+
+        self.waterIntakeCurrent = max(0, incomingCurrent)
+        self.cache.setWaterIntakeCurrent(max(0, incomingCurrent))
+        self.cache.setWaterDate(todayStr)
+        self.cache.setWaterUpdatedAtMs(effectiveTs)
+    }
+
     func updateWaterIntake(newAmountMl: Int) {
         checkAndResetDailyWater()
-        self.waterIntakeCurrent = newAmountMl
-        cache.setWaterIntakeCurrent(newAmountMl)
+        let safeAmount = max(0, newAmountMl)
+        let todayStr = localTodayString()
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let effectiveTs = max(nowMs, cache.getWaterUpdatedAtMs() + 1)
+
+        self.waterIntakeCurrent = safeAmount
+        cache.setWaterIntakeCurrent(safeAmount)
+        cache.setWaterDate(todayStr)
+        cache.setWaterUpdatedAtMs(effectiveTs)
         
         self.cache.scheduleWidgetReload(immediate: false)
         
         sendToiPhone([
             "action": "updateWaterIntake",
-            "waterIntakeMl": newAmountMl
+            "waterIntakeMl": safeAmount,
+            "waterIntakeDate": todayStr,
+            "waterUpdatedAtMs": effectiveTs
         ])
     }
 
     func checkAndResetDailyWater() {
-        let now = Date()
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        let todayStr = formatter.string(from: now)
-        
+        let todayStr = localTodayString()
         let savedDate = cache.getWaterDate()
+
+        if savedDate.isEmpty {
+            cache.setWaterDate(todayStr)
+            return
+        }
+
         if savedDate != todayStr {
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
             self.waterIntakeCurrent = 0
             cache.setWaterIntakeCurrent(0)
             cache.setWaterDate(todayStr)
+            cache.setWaterUpdatedAtMs(nowMs)
             self.cache.scheduleWidgetReload(immediate: false)
         }
     }

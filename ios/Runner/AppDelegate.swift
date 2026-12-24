@@ -247,12 +247,22 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
     return data
   }
 
-  private func sendWaterToWatch(current: Int, target: Int, date: String) {
+  private func localTodayString(_ date: Date = Date()) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.timeZone = TimeZone.current
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter.string(from: date)
+  }
+
+  private func sendWaterToWatch(current: Int, target: Int, date: String, updatedAtMs: Int64) {
     guard let session = session else { return }
     
     applicationContextCache["waterIntakeCurrent"] = current
     applicationContextCache["waterIntakeTarget"] = target
     applicationContextCache["waterIntakeDate"] = date
+    applicationContextCache["waterUpdatedAtMs"] = updatedAtMs
     
     do {
       try session.updateApplicationContext(applicationContextCache)
@@ -264,7 +274,8 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
       "action": "updateWater",
       "waterIntakeCurrent": current,
       "waterIntakeTarget": target,
-      "waterIntakeDate": date
+      "waterIntakeDate": date,
+      "waterUpdatedAtMs": updatedAtMs
     ]
     
     if session.isReachable {
@@ -500,29 +511,66 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
         if let plannedRestDays = args["plannedRestDays"] as? [Int] {
           sharedDefaults?.set(plannedRestDays, forKey: "widgetPlannedRestDays")
         }
-        if let waterIntakeCurrent = args["waterIntakeCurrent"] as? Int {
-          sharedDefaults?.set(waterIntakeCurrent, forKey: "waterIntakeCurrent")
-          sharedDefaults?.set(waterIntakeCurrent, forKey: "cached_water_intake")
-        }
-        if let waterIntakeTarget = args["waterIntakeTarget"] as? Int {
+        let todayStr = self.localTodayString()
+        let incomingWater = args["waterIntakeCurrent"] as? Int
+        let incomingTarget = args["waterIntakeTarget"] as? Int
+        let incomingDate = args["waterIntakeDate"] as? String
+        let incomingUpdatedAtMs = (args["waterUpdatedAtMs"] as? NSNumber)?.int64Value ?? 0
+        let clearPendingDelta = args["clearPendingDelta"] as? Bool ?? false
+
+        if let waterIntakeTarget = incomingTarget {
           sharedDefaults?.set(waterIntakeTarget, forKey: "waterIntakeTarget")
           sharedDefaults?.set(waterIntakeTarget, forKey: "cached_water_target")
         }
-        if let waterIntakeDate = args["waterIntakeDate"] as? String {
+
+        if let waterIntakeCurrent = incomingWater {
+          let savedDate = sharedDefaults?.string(forKey: "waterIntakeDate") ?? ""
+          let savedUpdatedAtMs = (sharedDefaults?.object(forKey: "waterUpdatedAtMs") as? NSNumber)?.int64Value ?? 0
+          let savedDeltaDate = sharedDefaults?.string(forKey: "waterPendingDeltaDate") ?? ""
+          let savedDelta = (savedDeltaDate == todayStr) ? (sharedDefaults?.integer(forKey: "waterPendingDelta") ?? 0) : 0
+          let effectiveDate = (incomingDate?.isEmpty == false) ? incomingDate! : todayStr
+
+          let hasUnreconciledWidgetDelta = (!clearPendingDelta && savedDelta != 0 && effectiveDate == todayStr)
+          let hasNewerSharedValue = (!clearPendingDelta && savedDate == effectiveDate && incomingUpdatedAtMs > 0 && savedUpdatedAtMs > incomingUpdatedAtMs)
+
+          if !hasUnreconciledWidgetDelta && !hasNewerSharedValue {
+            let finalTs = incomingUpdatedAtMs > 0
+              ? incomingUpdatedAtMs
+              : Int64(Date().timeIntervalSince1970 * 1000)
+            sharedDefaults?.set(waterIntakeCurrent, forKey: "waterIntakeCurrent")
+            sharedDefaults?.set(waterIntakeCurrent, forKey: "cached_water_intake")
+            sharedDefaults?.set(effectiveDate, forKey: "waterIntakeDate")
+            sharedDefaults?.set(effectiveDate, forKey: "cached_water_date")
+            sharedDefaults?.set(finalTs, forKey: "waterUpdatedAtMs")
+            sharedDefaults?.set("app", forKey: "waterLastSource")
+            if clearPendingDelta {
+              sharedDefaults?.set(0, forKey: "waterPendingDelta")
+              sharedDefaults?.set("", forKey: "waterPendingDeltaDate")
+            }
+          }
+        } else if let waterIntakeDate = incomingDate {
           sharedDefaults?.set(waterIntakeDate, forKey: "waterIntakeDate")
           sharedDefaults?.set(waterIntakeDate, forKey: "cached_water_date")
         }
+
         if let upcomingSchedule = args["widgetUpcomingSchedule"] as? String {
           sharedDefaults?.set(upcomingSchedule, forKey: "widgetUpcomingSchedule")
         }
         sharedDefaults?.synchronize()
         
-        let current = args["waterIntakeCurrent"] as? Int ?? sharedDefaults?.integer(forKey: "waterIntakeCurrent") ?? 0
-        let target = args["waterIntakeTarget"] as? Int ?? sharedDefaults?.integer(forKey: "waterIntakeTarget") ?? 2000
-        let date = args["waterIntakeDate"] as? String ?? sharedDefaults?.string(forKey: "waterIntakeDate") ?? ""
-        self.scheduleHydrationReminders(waterIntake: current, waterGoal: target)
+        let effectiveCurrent = sharedDefaults?.integer(forKey: "waterIntakeCurrent") ?? incomingWater ?? 0
+        let effectiveTarget = sharedDefaults?.integer(forKey: "waterIntakeTarget") ?? incomingTarget ?? 2000
+        let effectiveDateStr = sharedDefaults?.string(forKey: "waterIntakeDate") ?? incomingDate ?? todayStr
+        let effectiveUpdatedAtMs = (sharedDefaults?.object(forKey: "waterUpdatedAtMs") as? NSNumber)?.int64Value
+          ?? (incomingUpdatedAtMs > 0 ? incomingUpdatedAtMs : Int64(Date().timeIntervalSince1970 * 1000))
+        self.scheduleHydrationReminders(waterIntake: effectiveCurrent, waterGoal: effectiveTarget)
         
-        self.sendWaterToWatch(current: current, target: target, date: date)
+        self.sendWaterToWatch(
+          current: effectiveCurrent,
+          target: effectiveTarget,
+          date: effectiveDateStr,
+          updatedAtMs: effectiveUpdatedAtMs
+        )
         
         #if canImport(WidgetKit)
         if #available(iOS 14.0, *) {
@@ -593,16 +641,33 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
     case "getSharedWaterIntake":
       let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
       let date = sharedDefaults?.string(forKey: "waterIntakeDate") ?? ""
-      let formatter = DateFormatter()
-      formatter.dateFormat = "yyyy-MM-dd"
-      let todayStr = formatter.string(from: Date())
+      let todayStr = self.localTodayString()
       
       if date == todayStr {
         let current = sharedDefaults?.integer(forKey: "waterIntakeCurrent") ?? 0
         result(current)
       } else {
-        result(0)
+        result(nil)
       }
+
+    case "getSharedWaterState":
+      let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
+      let storedCurrent = sharedDefaults?.integer(forKey: "waterIntakeCurrent") ?? 0
+      let storedDate = sharedDefaults?.string(forKey: "waterIntakeDate")
+        ?? sharedDefaults?.string(forKey: "cached_water_date")
+        ?? ""
+      let storedUpdatedAtMs = (sharedDefaults?.object(forKey: "waterUpdatedAtMs") as? NSNumber)?.int64Value ?? 0
+      let storedPendingDelta = sharedDefaults?.integer(forKey: "waterPendingDelta") ?? 0
+      let storedPendingDeltaDate = sharedDefaults?.string(forKey: "waterPendingDeltaDate") ?? ""
+      let storedSource = sharedDefaults?.string(forKey: "waterLastSource") ?? ""
+      result([
+        "current": storedCurrent,
+        "date": storedDate,
+        "updatedAtMs": storedUpdatedAtMs,
+        "pendingDelta": storedPendingDelta,
+        "pendingDeltaDate": storedPendingDeltaDate,
+        "source": storedSource
+      ])
 
     case "getSharedActiveWorkout":
       let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
@@ -909,16 +974,35 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
       case "updateWaterIntake":
         if let currentWater = data["waterIntakeMl"] as? Int {
           let sharedDefaults = UserDefaults(suiteName: "group.com.vicente.losmooscles")
-          let formatter = DateFormatter()
-          formatter.locale = Locale(identifier: "en_US_POSIX")
-          formatter.calendar = Calendar(identifier: .gregorian)
-          formatter.dateFormat = "yyyy-MM-dd"
-          let todayStr = formatter.string(from: Date())
+          let todayStr = self.localTodayString()
+          let incomingDate = data["waterIntakeDate"] as? String ?? ""
+          let incomingUpdatedAtMs = (data["waterUpdatedAtMs"] as? NSNumber)?.int64Value ?? 0
+
+          // Ignore queued Watch messages from a previous calendar day.
+          if !incomingDate.isEmpty && incomingDate != todayStr {
+            print("[AppDelegate] Ignoring stale Watch water from \(incomingDate) (today: \(todayStr))")
+            break
+          }
+
+          let savedDate = sharedDefaults?.string(forKey: "waterIntakeDate") ?? ""
+          let savedUpdatedAtMs = (sharedDefaults?.object(forKey: "waterUpdatedAtMs") as? NSNumber)?.int64Value ?? 0
+          if savedDate == todayStr && incomingUpdatedAtMs > 0 && incomingUpdatedAtMs <= savedUpdatedAtMs {
+            print("[AppDelegate] Ignoring older Watch water update (\(incomingUpdatedAtMs) <= \(savedUpdatedAtMs))")
+            break
+          }
+
+          let effectiveTs = incomingUpdatedAtMs > 0
+            ? incomingUpdatedAtMs
+            : Int64(Date().timeIntervalSince1970 * 1000)
 
           sharedDefaults?.set(currentWater, forKey: "waterIntakeCurrent")
           sharedDefaults?.set(currentWater, forKey: "cached_water_intake")
           sharedDefaults?.set(todayStr, forKey: "waterIntakeDate")
           sharedDefaults?.set(todayStr, forKey: "cached_water_date")
+          sharedDefaults?.set(effectiveTs, forKey: "waterUpdatedAtMs")
+          sharedDefaults?.set("watch", forKey: "waterLastSource")
+          sharedDefaults?.set(0, forKey: "waterPendingDelta")
+          sharedDefaults?.set("", forKey: "waterPendingDeltaDate")
           sharedDefaults?.synchronize()
           
           #if canImport(WidgetKit)
@@ -927,7 +1011,11 @@ func _force_load_swiftCompatibilityDynamicReplacements() {}
           }
           #endif
           
-          self.invokeOrQueue(method: "updateWaterIntake", arguments: currentWater)
+          self.invokeOrQueue(method: "updateWaterIntake", arguments: [
+            "waterIntakeMl": currentWater,
+            "waterIntakeDate": todayStr,
+            "waterUpdatedAtMs": effectiveTs
+          ])
         }
       default:
         break

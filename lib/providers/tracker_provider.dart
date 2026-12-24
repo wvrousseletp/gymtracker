@@ -52,6 +52,7 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     'continuousBlocks',
     'weekTemplates',
     'routineCategories',
+    'diet',
   ];
   final Map<String, String> _fieldUpdatedAt = {};
   Map<String, String>? _lastMergeableSnapshot;
@@ -70,6 +71,10 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
             wp.weekTemplates.map((k, v) => MapEntry(k, v.toJson())));
       case 'routineCategories':
         return json.encode(wp.routineCategories);
+      case 'diet':
+        final dp = _dietProvider;
+        if (dp == null) return '';
+        return json.encode(dp.diet.toJson());
     }
     return '';
   }
@@ -159,10 +164,16 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _workoutProvider?.onStateChanged = () => _debouncedSaveState();
     _dietProvider?.onStateChanged = () => _debouncedSaveState();
 
-    // Set callback to sync water data to watch when water intake changes
-    _dietProvider?.onWaterChanged = (int waterIntake) {
-      WatchService.instance
-          .sendWaterData(waterIntake, _dietProvider!.diet.waterGoalMl);
+    // Set callback to sync water data to watch/widgets when water intake changes
+    _dietProvider?.onWaterChanged =
+        (int waterIntake, int updatedAtMs, {bool clearPendingDelta = true}) {
+      if (_isLoading || currentUserId.isEmpty) return;
+      WatchService.instance.sendWaterData(
+        waterIntake,
+        _dietProvider!.diet.waterGoalMl,
+        updatedAtMs: updatedAtMs,
+        clearPendingDelta: clearPendingDelta,
+      );
     };
 
     // Init WatchService after providers are set up (only once)
@@ -280,7 +291,7 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     checkAndResetDailyDiet();
     checkAndResetPostponedWorkouts();
-    await syncWaterFromWidget();
+    await syncWaterFromWidget(pushAfterReconcile: false);
     await syncActiveWorkoutFromWidget();
     await syncHealthMetrics();
     // Auto import recent Apple Health workouts on startup
@@ -331,7 +342,15 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (loadedState.activeWorkout != null) {
         WatchService.instance.sendActiveWorkout(loadedState.activeWorkout!);
       }
-      WatchService.instance.syncWidgetData();
+      await WatchService.instance.sendWaterData(
+        loadedState.diet.waterIntakeMl,
+        loadedState.diet.waterGoalMl,
+        updatedAtMs: loadedState.diet.waterUpdatedAtMs > 0
+            ? loadedState.diet.waterUpdatedAtMs
+            : DateTime.now().millisecondsSinceEpoch,
+        clearPendingDelta: true,
+      );
+      await WatchService.instance.syncWidgetData(force: true);
     }
     notifyListeners();
   }
@@ -1047,8 +1066,16 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (_dietProvider == null) return;
     final previousDate = _dietProvider!.diet.lastDietDate;
     _dietProvider!.checkAndResetDailyDiet();
-    if (_dietProvider!.diet.lastDietDate != previousDate) {
-      WatchService.instance.syncWidgetData();
+    if (_dietProvider!.diet.lastDietDate != previousDate &&
+        !_isLoading &&
+        currentUserId.isNotEmpty) {
+      WatchService.instance.sendWaterData(
+        _dietProvider!.diet.waterIntakeMl,
+        _dietProvider!.diet.waterGoalMl,
+        updatedAtMs: _dietProvider!.diet.waterUpdatedAtMs,
+        clearPendingDelta: true,
+      );
+      WatchService.instance.syncWidgetData(force: true);
     }
   }
 
@@ -1127,14 +1154,30 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
       unawaited(_handleAppResumed());
     } else if (state == AppLifecycleState.paused) {
       persistActiveWorkoutState();
+      unawaited(_flushPendingSaveOnPause());
+    }
+  }
+
+  Future<void> _flushPendingSaveOnPause() async {
+    if (_isLoading || currentUserId.isEmpty) return;
+    try {
+      if (_saveDebounceTimer?.isActive == true) {
+        _saveDebounceTimer?.cancel();
+        await saveState(immediateSync: true);
+      } else {
+        await _firebaseSync.flushPendingSync();
+      }
+    } catch (e) {
+      debugPrint('[TrackerProvider] Erro ao salvar estado ao pausar app: $e');
     }
   }
 
   Future<void> _handleAppResumed() async {
+    if (_isLoading || currentUserId.isEmpty) return;
     checkAndResetDailyDiet();
     checkAndResetPostponedWorkouts();
     _workoutProvider?.refreshStreak();
-    await syncWaterFromWidget();
+    await syncWaterFromWidget(pushAfterReconcile: true);
     await syncActiveWorkoutFromWidget();
     await syncHealthMetrics();
     recalculateWorkoutElapsedTime();
@@ -1167,12 +1210,120 @@ class TrackerProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> syncWaterFromWidget() async {
+  void applyWaterFromWatch(
+    int quantityMl, {
+    String dateStr = '',
+    int updatedAtMs = 0,
+  }) {
+    if (_dietProvider == null || _isLoading || currentUserId.isEmpty) return;
+    checkAndResetDailyDiet();
+
+    final now = DateTime.now();
+    final todayStr =
+        "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+
+    // Ignore stale messages from a previous day.
+    if (dateStr.isNotEmpty && dateStr != todayStr) {
+      debugPrint(
+          '[TrackerProvider] Ignorando água do Watch de outro dia ($dateStr != $todayStr)');
+      return;
+    }
+
+    final localTs = _dietProvider!.diet.waterUpdatedAtMs;
+    if (updatedAtMs > 0 && updatedAtMs <= localTs) {
+      debugPrint(
+          '[TrackerProvider] Ignorando água atrasada do Watch ($updatedAtMs <= $localTs)');
+      return;
+    }
+
+    _dietProvider!.updateWaterIntake(
+      quantityMl,
+      updatedAtMs: updatedAtMs > 0 ? updatedAtMs : now.millisecondsSinceEpoch,
+      clearPendingDelta: true,
+      notifyNative: true,
+    );
+  }
+
+  Future<void> syncWaterFromWidget({bool pushAfterReconcile = false}) async {
+    if (_dietProvider == null || currentUserId.isEmpty) return;
     try {
-      final currentWater = await WatchService.instance.getSharedWaterIntake();
-      final currentLocal = _dietProvider?.diet.waterIntakeMl;
-      if (currentWater != null && currentWater != currentLocal) {
-        updateWaterIntake(currentWater);
+      checkAndResetDailyDiet();
+      final shared = await WatchService.instance.getSharedWaterState();
+      if (shared == null) return;
+
+      final now = DateTime.now();
+      final todayStr =
+          "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+
+      final int sharedCurrent = (shared['current'] as num?)?.toInt() ?? 0;
+      final String sharedDate = shared['date']?.toString() ?? '';
+      final int sharedUpdatedAtMs =
+          (shared['updatedAtMs'] as num?)?.toInt() ?? 0;
+      final int pendingDelta =
+          (shared['pendingDelta'] as num?)?.toInt() ?? 0;
+      final String pendingDeltaDate =
+          shared['pendingDeltaDate']?.toString() ?? '';
+      final String source = shared['source']?.toString() ?? '';
+
+      final int localWater = _dietProvider!.diet.waterIntakeMl;
+      final int localUpdatedAtMs = _dietProvider!.diet.waterUpdatedAtMs;
+
+      int targetWater = localWater;
+      int targetTs = localUpdatedAtMs;
+      bool changed = false;
+
+      if (pendingDelta != 0 && pendingDeltaDate == todayStr) {
+        // User tapped +250/+500 directly on an iOS widget today.
+        final int appliedFromLocal = (localWater + pendingDelta).clamp(0, 50000);
+        targetWater = (sharedDate == todayStr && sharedCurrent > appliedFromLocal)
+            ? sharedCurrent
+            : appliedFromLocal;
+        targetTs = sharedUpdatedAtMs > localUpdatedAtMs
+            ? sharedUpdatedAtMs
+            : now.millisecondsSinceEpoch;
+        changed = true;
+      } else if (sharedDate == todayStr &&
+          source == 'watch' &&
+          sharedUpdatedAtMs > localUpdatedAtMs &&
+          sharedCurrent != localWater) {
+        // Watch pushed a newer value today while Flutter was inactive.
+        targetWater = sharedCurrent;
+        targetTs = sharedUpdatedAtMs;
+        changed = true;
+      } else if (sharedDate == todayStr &&
+          sharedUpdatedAtMs > localUpdatedAtMs &&
+          sharedCurrent > localWater &&
+          localUpdatedAtMs == 0) {
+        // Legacy fallback when local had no timestamp yet; only accept upward progress.
+        targetWater = sharedCurrent;
+        targetTs = sharedUpdatedAtMs;
+        changed = true;
+      }
+
+      if (changed) {
+        _dietProvider!.updateWaterIntake(
+          targetWater,
+          updatedAtMs: targetTs,
+          clearPendingDelta: true,
+          notifyNative: !_isLoading,
+        );
+        if (!_isLoading) {
+          await saveState();
+        }
+      } else if (pushAfterReconcile && !_isLoading) {
+        // App state is authoritative (e.g. App Group was stale/empty/0 after update).
+        if (sharedDate != todayStr ||
+            sharedCurrent != localWater ||
+            pendingDelta != 0) {
+          await WatchService.instance.sendWaterData(
+            localWater,
+            _dietProvider!.diet.waterGoalMl,
+            updatedAtMs: localUpdatedAtMs > 0
+                ? localUpdatedAtMs
+                : now.millisecondsSinceEpoch,
+            clearPendingDelta: true,
+          );
+        }
       }
     } catch (e) {
       debugPrint('[TrackerProvider] Erro ao sincronizar água do widget: $e');

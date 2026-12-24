@@ -79,6 +79,7 @@ struct TodayRoutineProvider: TimelineProvider {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone.current
         formatter.dateFormat = "yyyy-MM-dd"
         let todayStr = formatter.string(from: now)
 
@@ -628,6 +629,7 @@ struct WaterIntakeProvider: TimelineProvider {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone.current
         formatter.dateFormat = "yyyy-MM-dd"
         let todayStr = formatter.string(from: now)
         let savedDate = sharedDefaults?.string(forKey: "waterIntakeDate")

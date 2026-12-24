@@ -2631,9 +2631,35 @@ class AguaTab extends StatelessWidget {
 
             // Resetar
             TextButton.icon(
-              onPressed: () {
-                provider.updateWaterIntake(0);
-              },
+              onPressed: diet.waterIntakeMl == 0
+                  ? null
+                  : () async {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text("Zerar consumo de água?"),
+                          content: Text(
+                            "Isso vai zerar os ${diet.waterIntakeMl} ml registrados hoje.",
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.of(ctx).pop(false),
+                              child: const Text("Cancelar"),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.of(ctx).pop(true),
+                              child: const Text(
+                                "Zerar",
+                                style: TextStyle(color: Colors.redAccent),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirmed == true) {
+                        provider.updateWaterIntake(0);
+                      }
+                    },
               icon: Icon(Icons.refresh, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : const Color(0xFF6E6E73)), size: 16),
               label: Text("Zerar Consumo",
                   style: TextStyle(

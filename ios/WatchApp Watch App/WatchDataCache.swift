@@ -165,11 +165,36 @@ class WatchDataCache {
     }
     
     func getWaterDate() -> String {
-        return userDefaults.string(forKey: "cached_water_date") ?? ""
+        if let cached = memoryCache["water_date"] as? String {
+            return cached
+        }
+        let stored = userDefaults.string(forKey: "cached_water_date")
+            ?? userDefaults.string(forKey: "waterIntakeDate")
+            ?? ""
+        if !stored.isEmpty {
+            memoryCache["water_date"] = stored
+        }
+        return stored
     }
     
     func setWaterDate(_ date: String) {
+        memoryCache["water_date"] = date
         scheduleWrite(key: "cached_water_date", value: date)
+        scheduleWrite(key: "waterIntakeDate", value: date)
+    }
+
+    func getWaterUpdatedAtMs() -> Int64 {
+        if let cached = memoryCache["water_updated_at_ms"] as? Int64 {
+            return cached
+        }
+        let stored = (userDefaults.object(forKey: "waterUpdatedAtMs") as? NSNumber)?.int64Value ?? 0
+        memoryCache["water_updated_at_ms"] = stored
+        return stored
+    }
+
+    func setWaterUpdatedAtMs(_ ts: Int64) {
+        memoryCache["water_updated_at_ms"] = ts
+        scheduleWrite(key: "waterUpdatedAtMs", value: ts)
     }
     
     func getLocalWorkoutState() -> WatchActiveWorkoutState? {

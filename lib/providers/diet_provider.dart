@@ -21,12 +21,18 @@ class DietProvider extends ChangeNotifier {
   String currentUserId = '';
   Profile? currentProfile;
   VoidCallback? onStateChanged;
-  Function(int)? onWaterChanged;
+  void Function(int quantityMl, int updatedAtMs, {bool clearPendingDelta})?
+      onWaterChanged;
 
   // Estados de erro/loading granular específicos por operação
   bool isSavingMeal = false;
   bool isSavingWater = false;
   bool isFastingUpdate = false;
+
+  String _todayStr() {
+    final now = DateTime.now();
+    return "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+  }
 
   void updateProfile(ProfileProvider profileProvider) {
     currentUserId = profileProvider.currentUserId;
@@ -39,21 +45,30 @@ class DietProvider extends ChangeNotifier {
   }
 
   // --- DIET & WATER OPERATIONS ---
-  void updateWaterIntake(int quantityMl) {
-    diet = DietState(
-      caloriesGoal: diet.caloriesGoal,
-      proteinGoal: diet.proteinGoal,
-      carbsGoal: diet.carbsGoal,
-      fatGoal: diet.fatGoal,
-      waterGoalMl: diet.waterGoalMl,
-      meals: diet.meals,
-      waterIntakeMl: quantityMl,
-      fasting: diet.fasting,
-      abstinence: diet.abstinence,
-      lastDietDate: diet.lastDietDate,
+  void updateWaterIntake(
+    int quantityMl, {
+    int? updatedAtMs,
+    bool clearPendingDelta = true,
+    bool notifyNative = true,
+  }) {
+    checkAndResetDailyDiet();
+    final safeQty = quantityMl.clamp(0, 50000);
+    final ts = updatedAtMs ?? DateTime.now().millisecondsSinceEpoch;
+    final effectiveTs = ts > diet.waterUpdatedAtMs ? ts : diet.waterUpdatedAtMs + 1;
+
+    diet = diet.copyWith(
+      waterIntakeMl: safeQty,
+      lastDietDate: _todayStr(),
+      waterUpdatedAtMs: effectiveTs,
     );
     _save();
-    onWaterChanged?.call(quantityMl);
+    if (notifyNative) {
+      onWaterChanged?.call(
+        safeQty,
+        effectiveTs,
+        clearPendingDelta: clearPendingDelta,
+      );
+    }
   }
 
   void addMeal(String name, int cals, double prot, double carbs, double fat,
@@ -149,17 +164,11 @@ class DietProvider extends ChangeNotifier {
   }
 
   void updateDietGoals(int cals, double prot, double carbs, double fat) {
-    diet = DietState(
+    diet = diet.copyWith(
       caloriesGoal: cals,
       proteinGoal: prot,
       carbsGoal: carbs,
       fatGoal: fat,
-      waterGoalMl: diet.waterGoalMl,
-      meals: diet.meals,
-      waterIntakeMl: diet.waterIntakeMl,
-      fasting: diet.fasting,
-      abstinence: diet.abstinence,
-      lastDietDate: diet.lastDietDate,
     );
     _save();
   }
@@ -174,18 +183,7 @@ class DietProvider extends ChangeNotifier {
       ),
     );
 
-    diet = DietState(
-      caloriesGoal: diet.caloriesGoal,
-      proteinGoal: diet.proteinGoal,
-      carbsGoal: diet.carbsGoal,
-      fatGoal: diet.fatGoal,
-      waterGoalMl: diet.waterGoalMl,
-      meals: diet.meals,
-      waterIntakeMl: diet.waterIntakeMl,
-      fasting: newFasting,
-      abstinence: diet.abstinence,
-      lastDietDate: diet.lastDietDate,
-    );
+    diet = diet.copyWith(fasting: newFasting);
     _save();
   }
 
@@ -207,18 +205,7 @@ class DietProvider extends ChangeNotifier {
       active: null,
     );
 
-    diet = DietState(
-      caloriesGoal: diet.caloriesGoal,
-      proteinGoal: diet.proteinGoal,
-      carbsGoal: diet.carbsGoal,
-      fatGoal: diet.fatGoal,
-      waterGoalMl: diet.waterGoalMl,
-      meals: diet.meals,
-      waterIntakeMl: diet.waterIntakeMl,
-      fasting: newFasting,
-      abstinence: diet.abstinence,
-      lastDietDate: diet.lastDietDate,
-    );
+    diet = diet.copyWith(fasting: newFasting);
     _save();
   }
 
@@ -240,18 +227,7 @@ class DietProvider extends ChangeNotifier {
       active: null,
     );
 
-    diet = DietState(
-      caloriesGoal: diet.caloriesGoal,
-      proteinGoal: diet.proteinGoal,
-      carbsGoal: diet.carbsGoal,
-      fatGoal: diet.fatGoal,
-      waterGoalMl: diet.waterGoalMl,
-      meals: diet.meals,
-      waterIntakeMl: diet.waterIntakeMl,
-      fasting: newFasting,
-      abstinence: diet.abstinence,
-      lastDietDate: diet.lastDietDate,
-    );
+    diet = diet.copyWith(fasting: newFasting);
     _save();
   }
 
@@ -270,35 +246,18 @@ class DietProvider extends ChangeNotifier {
       active: diet.fasting.active,
     );
 
-    diet = DietState(
-      caloriesGoal: diet.caloriesGoal,
-      proteinGoal: diet.proteinGoal,
-      carbsGoal: diet.carbsGoal,
-      fatGoal: diet.fatGoal,
-      waterGoalMl: diet.waterGoalMl,
-      meals: diet.meals,
-      waterIntakeMl: diet.waterIntakeMl,
-      fasting: newFasting,
-      abstinence: diet.abstinence,
-      lastDietDate: diet.lastDietDate,
-    );
+    diet = diet.copyWith(fasting: newFasting);
     _save();
   }
 
   void updateWaterGoal(int goalMl) {
-    diet = DietState(
-      caloriesGoal: diet.caloriesGoal,
-      proteinGoal: diet.proteinGoal,
-      carbsGoal: diet.carbsGoal,
-      fatGoal: diet.fatGoal,
-      waterGoalMl: goalMl,
-      meals: diet.meals,
-      waterIntakeMl: diet.waterIntakeMl,
-      fasting: diet.fasting,
-      abstinence: diet.abstinence,
-      lastDietDate: diet.lastDietDate,
-    );
+    diet = diet.copyWith(waterGoalMl: goalMl);
     _save();
+    onWaterChanged?.call(
+      diet.waterIntakeMl,
+      diet.waterUpdatedAtMs,
+      clearPendingDelta: false,
+    );
   }
 
   void addAbstinence(String title, [String? notes, String? customStartTime]) {
@@ -309,18 +268,7 @@ class DietProvider extends ChangeNotifier {
       notes: notes,
     );
     final list = List<AbstinenceRecord>.from(diet.abstinence)..add(newRecord);
-    diet = DietState(
-      caloriesGoal: diet.caloriesGoal,
-      proteinGoal: diet.proteinGoal,
-      carbsGoal: diet.carbsGoal,
-      fatGoal: diet.fatGoal,
-      waterGoalMl: diet.waterGoalMl,
-      meals: diet.meals,
-      waterIntakeMl: diet.waterIntakeMl,
-      fasting: diet.fasting,
-      abstinence: list,
-      lastDietDate: diet.lastDietDate,
-    );
+    diet = diet.copyWith(abstinence: list);
     _save();
   }
 
@@ -336,51 +284,34 @@ class DietProvider extends ChangeNotifier {
       }
       return a;
     }).toList();
-    diet = DietState(
-      caloriesGoal: diet.caloriesGoal,
-      proteinGoal: diet.proteinGoal,
-      carbsGoal: diet.carbsGoal,
-      fatGoal: diet.fatGoal,
-      waterGoalMl: diet.waterGoalMl,
-      meals: diet.meals,
-      waterIntakeMl: diet.waterIntakeMl,
-      fasting: diet.fasting,
-      abstinence: list,
-      lastDietDate: diet.lastDietDate,
-    );
+    diet = diet.copyWith(abstinence: list);
     _save();
   }
 
   void deleteAbstinence(String id) {
     final list = List<AbstinenceRecord>.from(diet.abstinence)..removeWhere((a) => a.id == id);
-    diet = DietState(
-      caloriesGoal: diet.caloriesGoal,
-      proteinGoal: diet.proteinGoal,
-      carbsGoal: diet.carbsGoal,
-      fatGoal: diet.fatGoal,
-      waterGoalMl: diet.waterGoalMl,
-      meals: diet.meals,
-      waterIntakeMl: diet.waterIntakeMl,
-      fasting: diet.fasting,
-      abstinence: list,
-      lastDietDate: diet.lastDietDate,
-    );
+    diet = diet.copyWith(abstinence: list);
     _save();
   }
 
   void checkAndResetDailyDiet() {
-    final now = DateTime.now();
-    final todayStr = "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
-    
-    // Force reset if lastDietDate is empty, invalid, or different from today
-    if (diet.lastDietDate.isEmpty || diet.lastDietDate != todayStr) {
-      // Only save history if lastDietDate is a valid date (not empty)
-      if (diet.lastDietDate.isNotEmpty && _isValidDateFormat(diet.lastDietDate)) {
+    final todayStr = _todayStr();
+
+    // If legacy/corrupt empty date, stamp today without wiping existing intake.
+    if (diet.lastDietDate.isEmpty) {
+      diet = diet.copyWith(lastDietDate: todayStr);
+      _save();
+      return;
+    }
+
+    if (diet.lastDietDate != todayStr) {
+      // Only save history if lastDietDate is a valid date
+      if (_isValidDateFormat(diet.lastDietDate)) {
         int totalCals = diet.meals.fold<int>(0, (sum, m) => sum + m.calories);
         double totalProt = diet.meals.fold<double>(0, (sum, m) => sum + m.protein);
         double totalCarbs = diet.meals.fold<double>(0, (sum, m) => sum + m.carbs);
         double totalFat = diet.meals.fold<double>(0, (sum, m) => sum + m.fat);
-        
+
         final historyDay = DietHistoryDay(
           date: diet.lastDietDate,
           caloriesGoal: diet.caloriesGoal,
@@ -395,25 +326,19 @@ class DietProvider extends ChangeNotifier {
           waterIntakeMl: diet.waterIntakeMl,
           meals: List<Meal>.from(diet.meals),
         );
-        
+
         final newHistory = Map<String, DietHistoryDay>.from(dietHistory);
         newHistory[diet.lastDietDate] = historyDay;
         dietHistory = newHistory;
       }
-      
-      diet = DietState(
-        caloriesGoal: diet.caloriesGoal,
-        proteinGoal: diet.proteinGoal,
-        carbsGoal: diet.carbsGoal,
-        fatGoal: diet.fatGoal,
-        waterGoalMl: diet.waterGoalMl,
+
+      diet = diet.copyWith(
         meals: [],
         waterIntakeMl: 0,
-        fasting: diet.fasting,
-        abstinence: diet.abstinence,
         lastDietDate: todayStr,
+        waterUpdatedAtMs: DateTime.now().millisecondsSinceEpoch,
       );
-      
+
       _save();
     }
   }

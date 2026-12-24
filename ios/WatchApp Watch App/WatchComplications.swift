@@ -22,6 +22,9 @@ private enum WatchWidgetDataLoader {
 
     static func todayDateString(for date: Date = Date()) -> String {
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone.current
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: date)
     }
@@ -586,9 +589,12 @@ struct AddWater250Intent: AppIntent {
         }
 
         let updated = current + 250
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         shared.set(updated, forKey: "waterIntakeCurrent")
         shared.set(updated, forKey: "cached_water_intake")
         shared.set(todayStr, forKey: "cached_water_date")
+        shared.set(todayStr, forKey: "waterIntakeDate")
+        shared.set(nowMs, forKey: "waterUpdatedAtMs")
         shared.set(true, forKey: "watch_widget_water_pending_sync")
 
         WidgetCenter.shared.reloadTimelines(ofKind: "WatchWaterComplication")
