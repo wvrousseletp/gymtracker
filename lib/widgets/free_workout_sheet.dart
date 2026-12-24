@@ -201,8 +201,6 @@ class _FreeWorkoutSheetState extends State<FreeWorkoutSheet> {
 
     final routineExercises = _selectedItems.map((item) {
       final isCardio = _isCardioExercise(item.exercise);
-      final hasSuperset =
-          item.supersetId != null && item.supersetId!.isNotEmpty;
       return RoutineExercise(
         id: "e-free-${const Uuid().v4()}",
         exerciseId: item.exercise.id,
@@ -212,7 +210,7 @@ class _FreeWorkoutSheetState extends State<FreeWorkoutSheet> {
         weight: 0.0,
         isCardio: isCardio,
         supersetId: item.supersetId,
-        supersetNoRest: hasSuperset,
+        supersetNoRest: false,
       );
     }).toList();
 

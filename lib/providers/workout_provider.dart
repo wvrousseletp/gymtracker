@@ -617,6 +617,10 @@ class WorkoutProvider extends ChangeNotifier {
 
     _applyHistoryToExercises(workoutExercises);
 
+    if (routine.executionType != RoutineExecutionType.circuit) {
+      _alignSupersetWarmups(workoutExercises);
+    }
+
     activeWorkout = ActiveWorkoutState(
       name: routine.name,
       startTime: DateTime.now().millisecondsSinceEpoch,
@@ -806,14 +810,44 @@ class WorkoutProvider extends ChangeNotifier {
     _save();
   }
 
-  /// Insere uma série de aquecimento ('W') no início do exercício, antes das séries válidas,
-  /// sugerindo automaticamente 50% (1º aquecimento) ou 70% (2º+ aquecimento) da carga de trabalho.
-  void addWarmupSet(int exIdx) {
-    final active = activeWorkout;
-    if (active == null || exIdx < 0 || exIdx >= active.exercises.length) return;
-    final exercises = List<ActiveExercise>.from(active.exercises);
-    final ex = exercises[exIdx];
+  int _countLeadingWarmups(ActiveExercise ex) {
+    final types = ex.setTypes;
+    if (types == null || types.isEmpty) return 0;
+    int count = 0;
+    while (count < types.length && types[count].toUpperCase() == 'W') {
+      count++;
+    }
+    return count;
+  }
 
+  /// Alinha séries de aquecimento em grupos de Bi-set/Superset ao iniciar o treino:
+  /// se um exercício do grupo possui aquecimento configurado e o parceiro possui menos,
+  /// gera os aquecimentos faltantes no parceiro usando sua própria carga/reps de trabalho.
+  void _alignSupersetWarmups(List<ActiveExercise> exercises) {
+    int i = 0;
+    while (i < exercises.length) {
+      final group = _getSupersetGroupIndices(exercises, i);
+      if (group.length > 1) {
+        int maxWarmups = 0;
+        for (final idx in group) {
+          if (exercises[idx].isCardio) continue;
+          final w = _countLeadingWarmups(exercises[idx]);
+          if (w > maxWarmups) maxWarmups = w;
+        }
+        if (maxWarmups > 0) {
+          for (final idx in group) {
+            if (exercises[idx].isCardio) continue;
+            while (_countLeadingWarmups(exercises[idx]) < maxWarmups) {
+              exercises[idx] = _insertWarmupSetOnExercise(exercises[idx]);
+            }
+          }
+        }
+      }
+      i = group.isNotEmpty ? group.last + 1 : i + 1;
+    }
+  }
+
+  ActiveExercise _insertWarmupSetOnExercise(ActiveExercise ex) {
     final existingTypes = ex.setTypes != null
         ? List<String>.from(ex.setTypes!)
         : List<String>.filled(ex.sets, 'N', growable: true);
@@ -823,17 +857,20 @@ class WorkoutProvider extends ChangeNotifier {
 
     // Insere logo após eventuais séries de aquecimento já existentes
     int insertAt = 0;
-    while (insertAt < existingTypes.length && existingTypes[insertAt].toUpperCase() == 'W') {
+    while (insertAt < existingTypes.length &&
+        existingTypes[insertAt].toUpperCase() == 'W') {
       insertAt++;
     }
 
     // Descobre a carga e reps de trabalho base (primeira série não-aquecimento)
     double workingWeight = ex.weight;
-    if (insertAt < (ex.weightsPerSet?.length ?? 0) && ex.weightsPerSet![insertAt] > 0) {
+    if (insertAt < (ex.weightsPerSet?.length ?? 0) &&
+        ex.weightsPerSet![insertAt] > 0) {
       workingWeight = ex.weightsPerSet![insertAt];
     }
     int workingReps = ex.reps;
-    if (insertAt < (ex.repsPerSet?.length ?? 0) && ex.repsPerSet![insertAt] > 0) {
+    if (insertAt < (ex.repsPerSet?.length ?? 0) &&
+        ex.repsPerSet![insertAt] > 0) {
       workingReps = ex.repsPerSet![insertAt];
     }
     final double factor = insertAt == 0 ? 0.5 : 0.7;
@@ -847,7 +884,9 @@ class WorkoutProvider extends ChangeNotifier {
 
     final int warmupReps = ex.measurementType == MeasurementType.time
         ? (workingReps ~/ 2).clamp(10, 60)
-        : (workingReps > 0 ? (workingReps / 2).round().clamp(1, workingReps) : 6);
+        : (workingReps > 0
+            ? (workingReps / 2).round().clamp(1, workingReps)
+            : 6);
 
     final newSetsState = List<bool>.from(ex.setsState);
     while (newSetsState.length < ex.sets) {
@@ -895,7 +934,7 @@ class WorkoutProvider extends ChangeNotifier {
         ? (List<int?>.from(ex.rirPerSet!)..insert(insertAt, null))
         : null;
 
-    exercises[exIdx] = ex.copyWith(
+    return ex.copyWith(
       sets: ex.sets + 1,
       setsState: newSetsState,
       weightsPerSet: newWeights,
@@ -906,8 +945,50 @@ class WorkoutProvider extends ChangeNotifier {
       setTypes: existingTypes,
       rirPerSet: newRirs,
     );
+  }
 
-    activeWorkout = active.copyWith(exercises: exercises);
+  /// Insere uma série de aquecimento ('W') no início do exercício (e em todos os
+  /// exercícios do Bi-set/Superset, quando vinculado), sugerindo automaticamente
+  /// 50% (1º aquecimento) ou 70% (2º+ aquecimento) da carga e metade das reps.
+  void addWarmupSet(int exIdx) {
+    final active = activeWorkout;
+    if (active == null || exIdx < 0 || exIdx >= active.exercises.length) return;
+    final exercises = List<ActiveExercise>.from(active.exercises);
+
+    final group = active.executionType == RoutineExecutionType.circuit
+        ? <int>[exIdx]
+        : _getSupersetGroupIndices(exercises, exIdx);
+
+    bool anyAdded = false;
+    for (final idx in group) {
+      if (exercises[idx].isCardio && group.length > 1) continue;
+      exercises[idx] = _insertWarmupSetOnExercise(exercises[idx]);
+      anyAdded = true;
+    }
+    if (!anyAdded) return;
+
+    int nextCurrentIdx = active.currentExerciseIndex;
+    if (group.length > 1 && group.contains(nextCurrentIdx)) {
+      // Ao adicionar aquecimento em um Bi-set, foca no primeiro exercício do grupo
+      // que tenha aquecimento pendente para iniciar a intercalação por ele.
+      for (final idx in group) {
+        final hasPendingWarmup = _findNextPendingSetInPhase(
+              exercises[idx],
+              isWarmup: true,
+            ) !=
+            -1;
+        if (hasPendingWarmup) {
+          nextCurrentIdx = idx;
+          break;
+        }
+      }
+    }
+
+    activeWorkout = active.copyWith(
+      exercises: exercises,
+      currentExerciseIndex: nextCurrentIdx,
+    );
+    WatchService.instance.sendActiveWorkout(activeWorkout!);
     _save();
   }
 
@@ -977,9 +1058,15 @@ class WorkoutProvider extends ChangeNotifier {
       exercises[exIndex] = cur.copyWith(supersetId: newId, supersetNoRest: noRest);
       exercises[exIndex + 1] =
           next.copyWith(supersetId: newId, supersetNoRest: noRest);
+      // Se um dos exercícios já tinha aquecimento e o parceiro ainda não começou,
+      // alinha os aquecimentos do bi-set automaticamente.
+      if (!cur.setsState.contains(true) && !next.setsState.contains(true)) {
+        _alignSupersetWarmups(exercises);
+      }
     }
 
     activeWorkout = active.copyWith(exercises: exercises);
+    WatchService.instance.sendActiveWorkout(activeWorkout!);
     _save();
   }
 
@@ -997,6 +1084,7 @@ class WorkoutProvider extends ChangeNotifier {
       exercises[i] = exercises[i].copyWith(clearSupersetId: true);
     }
     activeWorkout = active.copyWith(exercises: exercises);
+    WatchService.instance.sendActiveWorkout(activeWorkout!);
     _save();
   }
 
@@ -1015,6 +1103,7 @@ class WorkoutProvider extends ChangeNotifier {
       exercises[i] = exercises[i].copyWith(supersetNoRest: newValue);
     }
     activeWorkout = active.copyWith(exercises: exercises);
+    WatchService.instance.sendActiveWorkout(activeWorkout!);
     _save();
   }
 
@@ -1092,6 +1181,163 @@ class WorkoutProvider extends ChangeNotifier {
       return base + 30;
     }
     return base;
+  }
+
+  bool _isWarmupSet(ActiveExercise ex, int setIndex) {
+    return ex.setTypes != null &&
+        setIndex >= 0 &&
+        setIndex < ex.setTypes!.length &&
+        ex.setTypes![setIndex].toUpperCase() == 'W';
+  }
+
+  /// Retorna o índice ordinal da série [setIndex] dentro da sua fase
+  /// (0, 1, 2... para aquecimentos; ou 0, 1, 2... para séries válidas).
+  int _phaseOrdinalForSet(ActiveExercise ex, int setIndex) {
+    final targetWarmup = _isWarmupSet(ex, setIndex);
+    int ordinal = 0;
+    for (int i = 0; i < setIndex && i < ex.setsState.length; i++) {
+      if (_isWarmupSet(ex, i) == targetWarmup) {
+        ordinal++;
+      }
+    }
+    return ordinal;
+  }
+
+  /// Localiza o índice da série correspondente à [ordinal]-ésima série da fase [isWarmup].
+  int _findSetIndexForPhaseOrdinal(
+      ActiveExercise ex, bool isWarmup, int ordinal) {
+    int count = 0;
+    for (int i = 0; i < ex.setsState.length; i++) {
+      if (_isWarmupSet(ex, i) == isWarmup) {
+        if (count == ordinal) return i;
+        count++;
+      }
+    }
+    return -1;
+  }
+
+  /// Retorna o índice da primeira série pendente na fase [isWarmup], ou -1.
+  int _findNextPendingSetInPhase(ActiveExercise ex, {required bool isWarmup}) {
+    for (int i = 0; i < ex.setsState.length; i++) {
+      if (!ex.setsState[i] && _isWarmupSet(ex, i) == isWarmup) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /// Procura o próximo exercício parceiro do Bi-set/Superset que ainda tem pendente
+  /// a mesma rodada da mesma fase (aquecimento com aquecimento, válida com válida).
+  int _findSupersetPartnerForSet(
+    List<ActiveExercise> exercises,
+    List<int> supersetIndices,
+    int exIndex,
+    int setIndex,
+  ) {
+    final bool isWarmup = _isWarmupSet(exercises[exIndex], setIndex);
+    final int phaseOrdinal = _phaseOrdinalForSet(exercises[exIndex], setIndex);
+
+    for (final idx in supersetIndices) {
+      if (idx > exIndex) {
+        final partnerSetIdx =
+            _findSetIndexForPhaseOrdinal(exercises[idx], isWarmup, phaseOrdinal);
+        if (partnerSetIdx != -1 && !exercises[idx].setsState[partnerSetIdx]) {
+          return idx;
+        }
+      }
+    }
+    for (final idx in supersetIndices) {
+      if (idx < exIndex) {
+        final partnerSetIdx =
+            _findSetIndexForPhaseOrdinal(exercises[idx], isWarmup, phaseOrdinal);
+        if (partnerSetIdx != -1 && !exercises[idx].setsState[partnerSetIdx]) {
+          return idx;
+        }
+      }
+    }
+    return -1;
+  }
+
+  /// Procura o próximo exercício do Bi-set para iniciar a próxima rodada
+  /// (priorizando eventuais aquecimentos ainda pendentes antes das séries válidas).
+  ({int exIdx, int setIdx})? _findNextRoundInSuperset(
+    List<ActiveExercise> exercises,
+    List<int> supersetIndices, {
+    int? ignoreExIndex,
+    int? ignoreSetIndex,
+  }) {
+    // 1. Primeiro verifica se ainda há aquecimentos pendentes no grupo
+    for (final idx in supersetIndices) {
+      final ex = exercises[idx];
+      for (int s = 0; s < ex.setsState.length; s++) {
+        if (idx == ignoreExIndex && s == ignoreSetIndex) continue;
+        if (!ex.setsState[s] && _isWarmupSet(ex, s)) {
+          return (exIdx: idx, setIdx: s);
+        }
+      }
+    }
+    // 2. Depois procura a próxima série válida pendente no grupo
+    for (final idx in supersetIndices) {
+      final ex = exercises[idx];
+      for (int s = 0; s < ex.setsState.length; s++) {
+        if (idx == ignoreExIndex && s == ignoreSetIndex) continue;
+        if (!ex.setsState[s]) {
+          return (exIdx: idx, setIdx: s);
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Preview usado pela UI para exibir exatamente qual será o próximo passo
+  /// ao concluir a série [setIndex] do exercício [exIndex] em um Bi-set/Superset.
+  ({int partnerIdx, int nextRoundExIdx, bool allGroupDone, bool groupNoRest})
+      getSupersetStepPreview(int exIndex, int setIndex) {
+    final active = activeWorkout;
+    if (active == null ||
+        exIndex < 0 ||
+        exIndex >= active.exercises.length ||
+        active.executionType == RoutineExecutionType.circuit) {
+      return (
+        partnerIdx: -1,
+        nextRoundExIdx: -1,
+        allGroupDone: false,
+        groupNoRest: false,
+      );
+    }
+    final exercises = active.exercises;
+    final group = _getSupersetGroupIndices(exercises, exIndex);
+    if (group.length <= 1) {
+      return (
+        partnerIdx: -1,
+        nextRoundExIdx: -1,
+        allGroupDone: false,
+        groupNoRest: false,
+      );
+    }
+    final groupNoRest = group.any((i) => exercises[i].supersetNoRest);
+    final partnerIdx =
+        _findSupersetPartnerForSet(exercises, group, exIndex, setIndex);
+    if (partnerIdx != -1) {
+      return (
+        partnerIdx: partnerIdx,
+        nextRoundExIdx: -1,
+        allGroupDone: false,
+        groupNoRest: groupNoRest,
+      );
+    }
+    final nextRound = _findNextRoundInSuperset(
+      exercises,
+      group,
+      ignoreExIndex: exIndex,
+      ignoreSetIndex: setIndex,
+    );
+    return (
+      partnerIdx: -1,
+      nextRoundExIdx: nextRound?.exIdx ?? -1,
+      allGroupDone: nextRound == null,
+      groupNoRest: groupNoRest,
+    );
   }
 
   /// Retorna os índices contíguos que pertencem ao mesmo Bi-set / Superset de [exIndex].
@@ -1194,7 +1440,7 @@ class WorkoutProvider extends ChangeNotifier {
     final bool isTransitionToDone = !wasDone && isDone;
     final bool isStateChanged = wasDone != isDone;
 
-    final int effectiveRest =
+    int effectiveRest =
         computeAdaptiveRestSeconds(updatedEx, setIndex, isFailure: isFailure);
     bool shouldRest = effectiveRest > 0;
     if (shouldRest &&
@@ -1217,46 +1463,39 @@ class WorkoutProvider extends ChangeNotifier {
         supersetIndices.any((i) => exercises[i].supersetNoRest);
 
     if (isTransitionToDone && isInSuperset) {
-      // 1. Procura próximo exercício parceiro do Bi-set/Superset na mesma rodada (setIndex)
-      int partnerIdx = -1;
-      for (final idx in supersetIndices) {
-        if (idx > exIndex &&
-            setIndex < exercises[idx].setsState.length &&
-            !exercises[idx].setsState[setIndex]) {
-          partnerIdx = idx;
-          break;
-        }
-      }
-      if (partnerIdx == -1) {
+      // Se o exercício atual do bi-set não tem descanso próprio configurado (0s),
+      // usa o descanso do parceiro do grupo ao fechar a rodada.
+      if (effectiveRest <= 0) {
         for (final idx in supersetIndices) {
-          if (idx < exIndex &&
-              setIndex < exercises[idx].setsState.length &&
-              !exercises[idx].setsState[setIndex]) {
-            partnerIdx = idx;
-            break;
+          if (idx == exIndex) continue;
+          final fallbackRest = computeAdaptiveRestSeconds(
+            exercises[idx],
+            setIndex.clamp(0, exercises[idx].sets - 1),
+            isFailure: isFailure,
+          );
+          if (fallbackRest > effectiveRest) {
+            effectiveRest = fallbackRest;
           }
         }
+        shouldRest = effectiveRest > 0;
       }
 
+      // 1. Procura próximo exercício parceiro do Bi-set/Superset na mesma fase e rodada
+      final int partnerIdx =
+          _findSupersetPartnerForSet(exercises, supersetIndices, exIndex, setIndex);
+
       if (partnerIdx != -1) {
-        // Transição intra-Bi-set: sem descanso, avança direto para o parceiro!
+        // Transição intra-Bi-set (aquec.->aquec. ou válida->válida): sem descanso, vai direto ao parceiro!
         computedRestTimer = null;
         computedExIndex = partnerIdx;
       } else {
         // Fechou a rodada do Bi-set: verifica se ainda há séries pendentes no grupo
-        int nextRoundExIdx = -1;
-        for (final idx in supersetIndices) {
-          if (exercises[idx].setsState.contains(false)) {
-            nextRoundExIdx = idx;
-            break;
-          }
-        }
+        final nextRound = _findNextRoundInSuperset(exercises, supersetIndices);
 
-        if (nextRoundExIdx != -1) {
-          final nextEx = exercises[nextRoundExIdx];
-          int nextSetIdx = nextEx.setsState.indexWhere((done) => !done);
-          if (nextSetIdx == -1) nextSetIdx = 0;
-          computedExIndex = nextRoundExIdx;
+        if (nextRound != null) {
+          final nextEx = exercises[nextRound.exIdx];
+          final nextSetIdx = nextRound.setIdx;
+          computedExIndex = nextRound.exIdx;
           if (shouldRest && !groupNoRest) {
             final endTime =
                 DateTime.now().millisecondsSinceEpoch + (effectiveRest * 1000);

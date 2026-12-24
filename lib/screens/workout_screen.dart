@@ -4037,8 +4037,9 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
   // Track last endTime to avoid re-registering the same timer
   int _lastEndTime = 0;
 
-  // Global keys for sets to allow accurate scrolling centering
+  // Global keys for sets and exercise cards to allow accurate scrolling centering
   final Map<String, GlobalKey> _setCardKeys = {};
+  final Map<int, GlobalKey> _exerciseCardKeys = {};
 
   List<List<int>> get _exerciseGroups {
     final exercises = widget.provider.state?.activeWorkout?.exercises ?? [];
@@ -4046,6 +4047,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
     for (int i = 0; i < exercises.length; i++) {
       final ex = exercises[i];
       if (ex.supersetId != null &&
+          ex.supersetId!.isNotEmpty &&
           groups.isNotEmpty &&
           groups.last.isNotEmpty &&
           exercises[groups.last.first].supersetId == ex.supersetId) {
@@ -4056,7 +4058,6 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
     }
     return groups;
   }
-
 
   int _groupIndexForExercise(int exIdx) {
     final groups = _exerciseGroups;
@@ -4071,10 +4072,19 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
     return _setCardKeys.putIfAbsent(keyStr, () => GlobalKey());
   }
 
+  GlobalKey _getExerciseCardKey(int exIdx) {
+    return _exerciseCardKeys.putIfAbsent(exIdx, () => GlobalKey());
+  }
+
   // Controladores de páginas para exercícios
   int _currentExIdx = 0;
   late PageController _pageController;
-  late List<ScrollController> _scrollControllers;
+  final Map<int, ScrollController> _scrollControllers = {};
+
+  ScrollController _getScrollController(int groupIndex) {
+    return _scrollControllers.putIfAbsent(
+        groupIndex, () => ScrollController());
+  }
 
   @override
   void initState() {
@@ -4084,10 +4094,6 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
     final initialGroupIdx = _groupIndexForExercise(_currentExIdx);
     _pageController =
         PageController(initialPage: initialGroupIdx, viewportFraction: 0.95);
-    _scrollControllers = List.generate(
-      widget.activeWorkout.exercises.length,
-      (_) => ScrollController(),
-    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scrollToNextSet(_currentExIdx);
@@ -4127,7 +4133,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
     _healthSyncTimer?.cancel();
     _workoutDurationNotifier.dispose();
     _pageController.dispose();
-    for (var sc in _scrollControllers) {
+    for (var sc in _scrollControllers.values) {
       sc.dispose();
     }
     super.dispose();
@@ -4234,6 +4240,16 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _scrollToNextSet(newExIdx);
       });
+    } else if (_pageController.hasClients) {
+      final targetGroupIdx = _groupIndexForExercise(_currentExIdx);
+      final currentPage = _pageController.page?.round() ?? 0;
+      if (currentPage != targetGroupIdx) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _pageController.hasClients) {
+            _pageController.jumpToPage(targetGroupIdx);
+          }
+        });
+      }
     }
 
     // Auto-finalize workout when all sets of all exercises are completed
@@ -4558,11 +4574,11 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                       child: Row(
                         children: List.generate(exercises.length, (index) {
                           final isCurrent = _currentExIdx == index;
-                          final isCompleted = index < _currentExIdx ||
-                              (exercises[index].setsState.isNotEmpty &&
+                          final isCompleted =
+                              exercises[index].setsState.isNotEmpty &&
                                   exercises[index]
                                       .setsState
-                                      .every((done) => done));
+                                      .every((done) => done);
                           return Expanded(
                             child: GestureDetector(
                               behavior: HitTestBehavior.opaque,
@@ -4680,11 +4696,18 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                               _currentExIdx < exercises.length)
                             quickBtn(Icons.local_fire_department_outlined,
                                 "+ Aquec.", () {
+                              final group = widget.provider.workoutProvider
+                                      ?.getSupersetGroupIndices(_currentExIdx) ??
+                                  <int>[_currentExIdx];
+                              final isBiSet = group.length > 1 &&
+                                  workout.executionType !=
+                                      RoutineExecutionType.circuit;
                               widget.provider.addWarmupSet(_currentExIdx);
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: const Text(
-                                      "Série de aquecimento (A) adicionada no início!"),
+                                  content: Text(isBiSet
+                                      ? "Série de aquecimento (A) adicionada aos exercícios do bi-set!"
+                                      : "Série de aquecimento (A) adicionada no início!"),
                                   duration: const Duration(seconds: 2),
                                   behavior: SnackBarBehavior.floating,
                                   shape: RoundedRectangleBorder(
@@ -4722,14 +4745,27 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                         itemCount: _exerciseGroups.length,
                         itemBuilder: (context, groupIndex) {
                           final group = _exerciseGroups[groupIndex];
+                          final isSupersetGroup = group.length > 1 &&
+                              workout.executionType !=
+                                  RoutineExecutionType.circuit;
                           return SingleChildScrollView(
                             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                            controller: _scrollControllers[groupIndex],
+                            controller: _getScrollController(groupIndex),
                             padding: const EdgeInsets.only(left: 8, right: 8, top: 4, bottom: 160),
                             child: Column(
                               children: [
+                                if (isSupersetGroup)
+                                  _buildSupersetGroupHeader(group, accentColor),
                                 for (int i = 0; i < group.length; i++) ...[
-                                  _buildExerciseCard(exercises[group[i]], group[i], accentColor),
+                                  KeyedSubtree(
+                                    key: _getExerciseCardKey(group[i]),
+                                    child: _buildExerciseCard(
+                                      exercises[group[i]],
+                                      group[i],
+                                      accentColor,
+                                      groupPos: isSupersetGroup ? i : null,
+                                    ),
+                                  ),
                                   if (i < group.length - 1)
                                     Padding(
                                       padding: const EdgeInsets.symmetric(vertical: 8.0),
@@ -5243,9 +5279,256 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
         ));
   }
 
-  Widget _buildExerciseCard(ActiveExercise ex, int exIdx, Color accentColor) {
+  Widget _buildSupersetGroupHeader(List<int> group, Color accentColor) {
+    final wp = widget.provider.workoutProvider;
+    if (wp == null || group.length <= 1) return const SizedBox.shrink();
+    final exercises = widget.activeWorkout.exercises;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = isDark ? Colors.white : const Color(0xFF1C1C1E);
+    final muted = isDark ? Colors.white60 : const Color(0xFF6E6E73);
+    final isNoRest = group.any((i) => exercises[i].supersetNoRest);
+
+    // Verifica se ainda há séries de aquecimento pendentes no grupo
+    bool hasPendingWarmup = false;
+    int maxWorkingRounds = 0;
+    int minWorkingDone = 999;
+    for (final i in group) {
+      final ex = exercises[i];
+      int workingTotal = 0;
+      int workingDone = 0;
+      for (int s = 0; s < ex.setsState.length; s++) {
+        final isW = ex.setTypes != null &&
+            s < ex.setTypes!.length &&
+            ex.setTypes![s].toUpperCase() == 'W';
+        if (isW) {
+          if (!ex.setsState[s]) hasPendingWarmup = true;
+        } else {
+          workingTotal++;
+          if (ex.setsState[s]) workingDone++;
+        }
+      }
+      if (workingTotal > maxWorkingRounds) maxWorkingRounds = workingTotal;
+      if (workingDone < minWorkingDone) minWorkingDone = workingDone;
+    }
+    if (minWorkingDone == 999) minWorkingDone = 0;
+    final currentRound =
+        (minWorkingDone + 1).clamp(1, maxWorkingRounds > 0 ? maxWorkingRounds : 1);
+    final statusTitle = hasPendingWarmup
+        ? "${group.length == 2 ? 'BI-SET' : 'SUPERSET'} • Aquecimento"
+        : "${group.length == 2 ? 'BI-SET' : 'SUPERSET'} • Rodada $currentRound/$maxWorkingRounds";
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: accentColor.withOpacity(isDark ? 0.11 : 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: accentColor.withOpacity(isDark ? 0.38 : 0.30),
+          width: 1.2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                hasPendingWarmup
+                    ? Icons.local_fire_department_rounded
+                    : Icons.link_rounded,
+                size: 15,
+                color: hasPendingWarmup ? Colors.amber : accentColor,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  statusTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: hasPendingWarmup ? Colors.amber : accentColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  wp.toggleSupersetNoRest(group.first);
+                },
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isNoRest
+                        ? Colors.orange.withOpacity(0.18)
+                        : (isDark ? Colors.white : Colors.black)
+                            .withOpacity(0.06),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: isNoRest
+                          ? Colors.orange.withOpacity(0.55)
+                          : (isDark ? Colors.white : Colors.black)
+                              .withOpacity(0.10),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isNoRest ? Icons.bolt_rounded : Icons.timer_outlined,
+                        size: 12,
+                        color: isNoRest ? Colors.orange : muted,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        isNoRest ? "Sem descanso" : "Descanso/rodada",
+                        style: TextStyle(
+                          color: isNoRest ? Colors.orange : muted,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  wp.unlinkSuperset(group.first);
+                },
+                child: Tooltip(
+                  message: "Desconectar bi-set",
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(Icons.link_off_rounded, size: 16, color: muted),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: List.generate(group.length, (pos) {
+              final gIdx = group[pos];
+              final gEx = exercises[gIdx];
+              final isCurrent = gIdx == _currentExIdx;
+              final doneCount = gEx.setsState.where((d) => d).length;
+              final letter = String.fromCharCode(65 + pos); // A, B, C
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: pos < group.length - 1 ? 6 : 0),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      if (!isCurrent) {
+                        setState(() => _currentExIdx = gIdx);
+                        widget.provider.setCurrentExerciseIndex(gIdx);
+                      }
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _scrollToNextSet(gIdx);
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 9, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: isCurrent
+                            ? accentColor.withOpacity(isDark ? 0.24 : 0.18)
+                            : (isDark ? Colors.white : Colors.black)
+                                .withOpacity(0.04),
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                          color: isCurrent
+                              ? accentColor
+                              : (isDark ? Colors.white : Colors.black)
+                                  .withOpacity(0.08),
+                          width: isCurrent ? 1.4 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 18,
+                            height: 18,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: isCurrent
+                                  ? accentColor
+                                  : (isDark ? Colors.white : Colors.black)
+                                      .withOpacity(0.10),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              letter,
+                              style: TextStyle(
+                                color: isCurrent
+                                    ? (accentColor.computeLuminance() > 0.5
+                                        ? Colors.black
+                                        : Colors.white)
+                                    : muted,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  gEx.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: isCurrent ? textPrimary : muted,
+                                    fontSize: 11,
+                                    fontWeight: isCurrent
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  "$doneCount/${gEx.sets} séries",
+                                  style: TextStyle(
+                                    color: isCurrent
+                                        ? accentColor
+                                        : muted.withOpacity(0.75),
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildExerciseCard(ActiveExercise ex, int exIdx, Color accentColor,
+      {int? groupPos}) {
     final isCardio = ex.isCardio;
     final isSingleCardio = isCardio && !ex.allowCardioSets;
+    final bool isInSupersetCard = groupPos != null;
+    final bool isFocusedInSuperset = !isInSupersetCard || exIdx == _currentExIdx;
 
     // Calculate total accumulated volume for strength exercises
     double totalVolume = 0;
@@ -5267,12 +5550,23 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
       padding: const EdgeInsets.all(16),
       borderColor: isCardio
           ? cardioAccent.withOpacity(0.25)
-          : accentColor.withOpacity(0.15),
+          : (isInSupersetCard && isFocusedInSuperset
+              ? accentColor.withOpacity(0.55)
+              : accentColor.withOpacity(0.15)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header: Category Icon, Name and Badges
-          Row(
+          GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: isInSupersetCard && !isFocusedInSuperset
+                ? () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _currentExIdx = exIdx);
+                    widget.provider.setCurrentExerciseIndex(exIdx);
+                  }
+                : null,
+            child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
@@ -5280,20 +5574,37 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                 decoration: BoxDecoration(
                   color: isCardio
                       ? cardioAccent.withOpacity(0.12)
-                      : accentColor.withOpacity(0.12),
+                      : accentColor.withOpacity(
+                          isInSupersetCard && isFocusedInSuperset ? 0.22 : 0.12),
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: isCardio
                         ? cardioAccent.withOpacity(0.4)
-                        : accentColor.withOpacity(0.4),
+                        : accentColor.withOpacity(
+                            isInSupersetCard && isFocusedInSuperset ? 0.75 : 0.4),
                     width: 1.5,
                   ),
                 ),
-                child: Icon(
-                  isCardio ? Icons.directions_run : Icons.fitness_center,
-                  color: isCardio ? cardioAccent : accentColor,
-                  size: 20,
-                ),
+                child: groupPos != null
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: Center(
+                          child: Text(
+                            String.fromCharCode(65 + groupPos),
+                            style: TextStyle(
+                              color: isCardio ? cardioAccent : accentColor,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      )
+                    : Icon(
+                        isCardio ? Icons.directions_run : Icons.fitness_center,
+                        color: isCardio ? cardioAccent : accentColor,
+                        size: 20,
+                      ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -5448,6 +5759,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
               ],
             ],
           ),
+          ),
 
           const SizedBox(height: 12),
 
@@ -5538,7 +5850,7 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
               );
             }),
 
-          // Banner de Bi-set / Botão rápido para ligar Bi-set no meio do treino
+          // Botão rápido para ligar Bi-set no meio do treino (quando ainda não está em Bi-set)
           Builder(builder: (context) {
             if (widget.activeWorkout.executionType ==
                 RoutineExecutionType.circuit) {
@@ -5547,229 +5859,10 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
             final wp = widget.provider.workoutProvider;
             if (wp == null) return const SizedBox.shrink();
             final group = wp.getSupersetGroupIndices(exIdx);
+            if (group.length > 1) return const SizedBox.shrink();
+
             final isDark = Theme.of(context).brightness == Brightness.dark;
-            final textPrimary = isDark ? Colors.white : const Color(0xFF1C1C1E);
             final muted = isDark ? Colors.white60 : const Color(0xFF6E6E73);
-
-            if (group.length > 1) {
-              final isNoRest = group.any(
-                  (i) => widget.activeWorkout.exercises[i].supersetNoRest);
-              final maxRounds = group
-                  .map((i) => widget.activeWorkout.exercises[i].sets)
-                  .fold<int>(0, (a, b) => a > b ? a : b);
-              final minDone = group
-                  .map((i) => widget.activeWorkout.exercises[i].setsState
-                      .where((d) => d)
-                      .length)
-                  .fold<int>(maxRounds, (a, b) => a < b ? a : b);
-              final currentRound = (minDone + 1).clamp(1, maxRounds > 0 ? maxRounds : 1);
-
-              return Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: accentColor.withOpacity(isDark ? 0.10 : 0.07),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: accentColor.withOpacity(isDark ? 0.35 : 0.28),
-                    width: 1.2,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.link_rounded, size: 15, color: accentColor),
-                        const SizedBox(width: 5),
-                        Text(
-                          "${group.length == 2 ? 'BI-SET' : 'SUPERSET'} • Rodada $currentRound/$maxRounds",
-                          style: TextStyle(
-                            color: accentColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.4,
-                          ),
-                        ),
-                        const Spacer(),
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            wp.toggleSupersetNoRest(exIdx);
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: isNoRest
-                                  ? Colors.orange.withOpacity(0.18)
-                                  : (isDark ? Colors.white : Colors.black)
-                                      .withOpacity(0.06),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: isNoRest
-                                    ? Colors.orange.withOpacity(0.55)
-                                    : (isDark ? Colors.white : Colors.black)
-                                        .withOpacity(0.10),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  isNoRest
-                                      ? Icons.bolt_rounded
-                                      : Icons.timer_outlined,
-                                  size: 12,
-                                  color: isNoRest ? Colors.orange : muted,
-                                ),
-                                const SizedBox(width: 3),
-                                Text(
-                                  isNoRest ? "Sem descanso" : "Descanso/rodada",
-                                  style: TextStyle(
-                                    color: isNoRest ? Colors.orange : muted,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            wp.unlinkSuperset(exIdx);
-                          },
-                          child: Tooltip(
-                            message: "Desconectar bi-set",
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: Icon(Icons.link_off_rounded,
-                                  size: 16, color: muted),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: List.generate(group.length, (pos) {
-                        final gIdx = group[pos];
-                        final gEx = widget.activeWorkout.exercises[gIdx];
-                        final isCurrent = gIdx == exIdx;
-                        final doneCount =
-                            gEx.setsState.where((d) => d).length;
-                        final letter = String.fromCharCode(65 + pos); // A, B, C
-                        return Expanded(
-                          child: Padding(
-                            padding: EdgeInsets.only(
-                                right: pos < group.length - 1 ? 6 : 0),
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                if (!isCurrent) {
-                                  HapticFeedback.selectionClick();
-                                  widget.provider
-                                      .setCurrentExerciseIndex(gIdx);
-                                }
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 9, vertical: 7),
-                                decoration: BoxDecoration(
-                                  color: isCurrent
-                                      ? accentColor
-                                          .withOpacity(isDark ? 0.24 : 0.18)
-                                      : (isDark ? Colors.white : Colors.black)
-                                          .withOpacity(0.04),
-                                  borderRadius: BorderRadius.circular(11),
-                                  border: Border.all(
-                                    color: isCurrent
-                                        ? accentColor
-                                        : (isDark ? Colors.white : Colors.black)
-                                            .withOpacity(0.08),
-                                    width: isCurrent ? 1.4 : 1,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 18,
-                                      height: 18,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: isCurrent
-                                            ? accentColor
-                                            : (isDark
-                                                    ? Colors.white
-                                                    : Colors.black)
-                                                .withOpacity(0.10),
-                                        borderRadius: BorderRadius.circular(5),
-                                      ),
-                                      child: Text(
-                                        letter,
-                                        style: TextStyle(
-                                          color: isCurrent
-                                              ? (accentColor
-                                                          .computeLuminance() >
-                                                      0.5
-                                                  ? Colors.black
-                                                  : Colors.white)
-                                              : muted,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            gEx.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: isCurrent
-                                                  ? textPrimary
-                                                  : muted,
-                                              fontSize: 11,
-                                              fontWeight: isCurrent
-                                                  ? FontWeight.w800
-                                                  : FontWeight.w600,
-                                            ),
-                                          ),
-                                          Text(
-                                            "$doneCount/${gEx.sets} séries",
-                                            style: TextStyle(
-                                              color: isCurrent
-                                                  ? accentColor
-                                                  : muted.withOpacity(0.75),
-                                              fontSize: 9.5,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      }),
-                    ),
-                  ],
-                ),
-              );
-            }
 
             if (exIdx < widget.activeWorkout.exercises.length - 1) {
               final nextEx = widget.activeWorkout.exercises[exIdx + 1];
@@ -5847,7 +5940,10 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                   );
                   if (done) {
                     HapticFeedback.heavyImpact();
-                    _scrollToNextSet(exIdx);
+                    final nextEx =
+                        widget.provider.state?.activeWorkout?.currentExerciseIndex ??
+                            exIdx;
+                    if (nextEx == exIdx) _scrollToNextSet(exIdx);
                   }
                 },
               );
@@ -5862,9 +5958,8 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                     ? <int>[exIdx]
                     : (wp?.getSupersetGroupIndices(exIdx) ?? <int>[exIdx]);
             final isInSuperset = supersetGroup.length > 1;
-            final groupNoRest = isInSuperset &&
-                supersetGroup.any(
-                    (i) => widget.activeWorkout.exercises[i].supersetNoRest);
+            final isExerciseFocusedInGroup =
+                !isInSuperset || exIdx == _currentExIdx;
 
             return ListView.builder(
               shrinkWrap: true,
@@ -5873,7 +5968,8 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
               itemBuilder: (context, setIdx) {
                 final isDone = ex.setsState[setIdx];
                 final isFailure = ex.failureReport[setIdx];
-                final isActive = (setIdx == activeSetIdx);
+                final isActive =
+                    isExerciseFocusedInGroup && (setIdx == activeSetIdx);
 
                 if (isCardio) {
                   // RENDERIZAR SESSÃO DE CARDIO COM SETS (HIIT)
@@ -5897,59 +5993,39 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                       );
                       if (done) {
                         HapticFeedback.heavyImpact();
-                        _scrollToNextSet(exIdx);
+                        final nextEx = widget.provider.state?.activeWorkout
+                                ?.currentExerciseIndex ??
+                            exIdx;
+                        if (nextEx == exIdx) _scrollToNextSet(exIdx);
                       }
                     },
                   );
                 } else {
                   final ghostSet = widget.provider.workoutProvider?.getLastPerformance(ex.name);
                   String? smartDoneLabel;
-                  if (isActive && isInSuperset) {
-                    int partnerIdx = -1;
-                    for (final gIdx in supersetGroup) {
-                      final gEx = widget.activeWorkout.exercises[gIdx];
-                      if (gIdx > exIdx &&
-                          setIdx < gEx.setsState.length &&
-                          !gEx.setsState[setIdx]) {
-                        partnerIdx = gIdx;
-                        break;
-                      }
-                    }
-                    if (partnerIdx == -1) {
-                      for (final gIdx in supersetGroup) {
-                        final gEx = widget.activeWorkout.exercises[gIdx];
-                        if (gIdx < exIdx &&
-                            setIdx < gEx.setsState.length &&
-                            !gEx.setsState[setIdx]) {
-                          partnerIdx = gIdx;
-                          break;
-                        }
-                      }
-                    }
-                    if (partnerIdx != -1) {
+                  if (isActive && isInSuperset && wp != null) {
+                    final preview = wp.getSupersetStepPreview(exIdx, setIdx);
+                    final isCurrentWarmup = ex.setTypes != null &&
+                        setIdx < ex.setTypes!.length &&
+                        ex.setTypes![setIdx].toUpperCase() == 'W';
+                    if (preview.partnerIdx != -1) {
                       final pName = widget
-                          .activeWorkout.exercises[partnerIdx].name
+                          .activeWorkout.exercises[preview.partnerIdx].name
                           .toUpperCase();
-                      smartDoneLabel = "IR P/ $pName";
+                      smartDoneLabel =
+                          isCurrentWarmup ? "AQUEC. → $pName" : "IR P/ $pName";
+                    } else if (preview.allGroupDone) {
+                      smartDoneLabel = "CONCLUIR BI-SET";
+                    } else if (preview.groupNoRest &&
+                        preview.nextRoundExIdx != -1) {
+                      final nextName = widget
+                          .activeWorkout.exercises[preview.nextRoundExIdx].name
+                          .toUpperCase();
+                      smartDoneLabel = "VOLTAR P/ $nextName";
                     } else {
-                      final anyMoreInGroup = supersetGroup.any((gIdx) {
-                        final gEx = widget.activeWorkout.exercises[gIdx];
-                        for (int s = 0; s < gEx.setsState.length; s++) {
-                          if (gIdx == exIdx && s == setIdx) continue;
-                          if (!gEx.setsState[s]) return true;
-                        }
-                        return false;
-                      });
-                      if (!anyMoreInGroup) {
-                        smartDoneLabel = "CONCLUIR BI-SET";
-                      } else if (groupNoRest) {
-                        final firstName = widget
-                            .activeWorkout.exercises[supersetGroup.first].name
-                            .toUpperCase();
-                        smartDoneLabel = "VOLTAR P/ $firstName";
-                      } else {
-                        smartDoneLabel = "CONCLUIR RODADA";
-                      }
+                      smartDoneLabel = isCurrentWarmup
+                          ? "CONCLUIR AQUEC."
+                          : "CONCLUIR RODADA";
                     }
                   }
                   final int firstWorkingIdx = ex.setTypes != null
@@ -6124,7 +6200,10 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                         HapticFeedback.heavyImpact();
                         _showFailureRepDialog(
                             context, exIdx, setIdx, ex.failureReps[setIdx]);
-                        _scrollToNextSet(exIdx);
+                        final nextEx = widget.provider.state?.activeWorkout
+                                ?.currentExerciseIndex ??
+                            exIdx;
+                        if (nextEx == exIdx) _scrollToNextSet(exIdx);
                       }
                     },
                     onDoneTap: () {
@@ -6145,7 +6224,10 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
                           failureRep: isFailure ? ex.failureReps[setIdx] : null,
                         );
                         HapticFeedback.heavyImpact();
-                        _scrollToNextSet(exIdx);
+                        final nextEx = widget.provider.state?.activeWorkout
+                                ?.currentExerciseIndex ??
+                            exIdx;
+                        if (nextEx == exIdx) _scrollToNextSet(exIdx);
                       }
                     },
                   );
@@ -6669,55 +6751,69 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
     final active = widget.provider.state?.activeWorkout;
     if (active == null || exIdx < 0 || exIdx >= active.exercises.length) return;
 
+    final groups = _exerciseGroups;
+    final groupIdx = _groupIndexForExercise(exIdx);
+    final group =
+        (groupIdx >= 0 && groupIdx < groups.length) ? groups[groupIdx] : [exIdx];
+
     final ex = active.exercises[exIdx];
     final allCompleted = ex.setsState.every((isDone) => isDone);
 
     if (allCompleted) {
       if (fromUserSwipe) return;
+      // Em um Bi-set, só avança de página quando TODOS os exercícios do grupo concluírem.
+      final pendingInGroup = group.firstWhere(
+        (i) => active.exercises[i].setsState.contains(false),
+        orElse: () => -1,
+      );
+      if (pendingInGroup != -1 && pendingInGroup != exIdx) {
+        _scrollToNextSet(pendingInGroup);
+        return;
+      }
       _scrollToNextExerciseAfterRpe(exIdx);
-    } else {
-      if (fromUserSwipe) return;
+      return;
+    }
 
-      // Find next unfinished set index
-      final nextSetIdx = ex.setsState.indexOf(false);
-      if (nextSetIdx != -1) {
-        final groupIdx = _groupIndexForExercise(exIdx);
-        final groups = _exerciseGroups;
-        final isFirstInGroup = groupIdx >= 0 &&
-            groupIdx < groups.length &&
-            groups[groupIdx].isNotEmpty &&
-            groups[groupIdx].first == exIdx;
+    if (fromUserSwipe) return;
 
-        if (nextSetIdx == 0 && isFirstInGroup) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (groupIdx >= 0 &&
-                groupIdx < _scrollControllers.length &&
-                _scrollControllers[groupIdx].hasClients) {
-              _scrollControllers[groupIdx].animateTo(
-                0.0,
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeOutCubic,
-              );
-            }
-          });
-          return;
-        }
+    // Find next unfinished set index
+    final nextSetIdx = ex.setsState.indexOf(false);
+    if (nextSetIdx != -1) {
+      final isFirstInGroup = group.isNotEmpty && group.first == exIdx;
 
-        final keyStr = '${exIdx}_$nextSetIdx';
-        final key = _setCardKeys[keyStr];
-        if (key != null) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            final context = key.currentContext;
-            if (context != null) {
-              Scrollable.ensureVisible(
-                context,
-                alignment: 0.25,
-                duration: const Duration(milliseconds: 350),
-                curve: Curves.easeInOut,
-              );
-            }
-          });
-        }
+      if (nextSetIdx == 0 && isFirstInGroup) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final sc = _scrollControllers[groupIdx];
+          if (sc != null && sc.hasClients) {
+            sc.animateTo(
+              0.0,
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOutCubic,
+            );
+          }
+        });
+        return;
+      }
+
+      // Quando é a 1ª série do 2º+ exercício do Bi-set, foca no card do exercício
+      // para manter o nome do exercício parceiro visível acima da série.
+      final targetKey = (nextSetIdx == 0 && !isFirstInGroup)
+          ? (_exerciseCardKeys[exIdx] ?? _setCardKeys['${exIdx}_$nextSetIdx'])
+          : _setCardKeys['${exIdx}_$nextSetIdx'];
+      final targetAlignment = (nextSetIdx == 0 && !isFirstInGroup) ? 0.04 : 0.25;
+
+      if (targetKey != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final context = targetKey.currentContext;
+          if (context != null) {
+            Scrollable.ensureVisible(
+              context,
+              alignment: targetAlignment,
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOutCubic,
+            );
+          }
+        });
       }
     }
   }
@@ -6737,9 +6833,8 @@ class _ActiveWorkoutViewState extends State<ActiveWorkoutView>
       }
     } else {
       // Last group completed - scroll smoothly to the finish workout button
-      if (currentGroupIdx < _scrollControllers.length &&
-          _scrollControllers[currentGroupIdx].hasClients) {
-        final sc = _scrollControllers[currentGroupIdx];
+      final sc = _scrollControllers[currentGroupIdx];
+      if (sc != null && sc.hasClients) {
         sc.animateTo(
           sc.position.maxScrollExtent,
           duration: const Duration(milliseconds: 400),

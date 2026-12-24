@@ -36,51 +36,151 @@ struct CompleteSetIntent: AppIntent {
             json["exercises"] = exercises
             json["paused"] = false
 
+            func isWarmupSet(_ exDict: [String: Any], _ setIdx: Int) -> Bool {
+                guard let types = exDict["setTypes"] as? [String],
+                      setIdx >= 0 && setIdx < types.count else { return false }
+                return types[setIdx].uppercased() == "W"
+            }
+
+            func phaseOrdinal(_ exDict: [String: Any], _ setIdx: Int) -> Int {
+                let targetW = isWarmupSet(exDict, setIdx)
+                let count = (exDict["setsState"] as? [Bool])?.count ?? 0
+                var ord = 0
+                for i in 0..<min(setIdx, count) {
+                    if isWarmupSet(exDict, i) == targetW { ord += 1 }
+                }
+                return ord
+            }
+
+            func setIndexForPhase(_ exDict: [String: Any], isWarmup: Bool, ordinal: Int) -> Int? {
+                let count = (exDict["setsState"] as? [Bool])?.count ?? 0
+                var ord = 0
+                for i in 0..<count {
+                    if isWarmupSet(exDict, i) == isWarmup {
+                        if ord == ordinal { return i }
+                        ord += 1
+                    }
+                }
+                return nil
+            }
+
             let isExerciseComplete = !setsState.contains(false)
-            let restSeconds = max(15, (exercise["rest"] as? NSNumber)?.intValue ?? 60)
+            let completedIsWarmup = isWarmupSet(exercise, firstIncompleteIndex)
+            let baseRest = max(15, (exercise["rest"] as? NSNumber)?.intValue ?? 60)
+            let restSeconds = completedIsWarmup ? max(15, Int((Double(baseRest) * 0.5).rounded())) : baseRest
 
-            // Verifica se está em bi-set/superset com supersetNoRest
-            let supId = exercise["supersetId"] as? String
-            let supNoRest = exercise["supersetNoRest"] as? Bool ?? false
-            var nextExerciseIdxForSuperset: Int? = nil
-            var shouldStartRest = true
+            // Contiguous Bi-set / Superset group around currentIndex
+            var groupIndices: [Int] = [currentIndex]
+            if let sid = exercise["supersetId"] as? String, !sid.isEmpty {
+                var start = currentIndex
+                while start > 0 && (exercises[start - 1]["supersetId"] as? String) == sid {
+                    start -= 1
+                }
+                var end = currentIndex
+                while end + 1 < exercises.count && (exercises[end + 1]["supersetId"] as? String) == sid {
+                    end += 1
+                }
+                groupIndices = Array(start...end)
+            }
+            let isInSuperset = groupIndices.count > 1
+            let groupNoRest = isInSuperset && groupIndices.contains(where: { (exercises[$0]["supersetNoRest"] as? Bool) == true })
 
-            if let sid = supId, !sid.isEmpty, supNoRest {
-                let groupIndices = exercises.enumerated()
-                    .filter { ($0.element["supersetId"] as? String) == sid }
-                    .map { $0.offset }
-                if groupIndices.count > 1, let pos = groupIndices.firstIndex(of: currentIndex) {
-                    // Procura próximo exercício do grupo que ainda tenha série incompleta
-                    for offset in 1..<groupIndices.count {
-                        let candIdx = groupIndices[(pos + offset) % groupIndices.count]
-                        if let candSets = exercises[candIdx]["setsState"] as? [Bool],
-                           candSets.contains(false) {
-                            nextExerciseIdxForSuperset = candIdx
-                            if candIdx > currentIndex {
-                                // Ainda dentro do mesmo round do bi-set -> sem descanso
-                                shouldStartRest = false
-                            }
+            if isInSuperset {
+                let ord = phaseOrdinal(exercise, firstIncompleteIndex)
+                var partnerIdx: Int? = nil
+                for candIdx in groupIndices where candIdx > currentIndex {
+                    if let pSet = setIndexForPhase(exercises[candIdx], isWarmup: completedIsWarmup, ordinal: ord),
+                       let candSets = exercises[candIdx]["setsState"] as? [Bool],
+                       pSet < candSets.count && !candSets[pSet] {
+                        partnerIdx = candIdx
+                        break
+                    }
+                }
+                if partnerIdx == nil {
+                    for candIdx in groupIndices where candIdx < currentIndex {
+                        if let pSet = setIndexForPhase(exercises[candIdx], isWarmup: completedIsWarmup, ordinal: ord),
+                           let candSets = exercises[candIdx]["setsState"] as? [Bool],
+                           pSet < candSets.count && !candSets[pSet] {
+                            partnerIdx = candIdx
                             break
                         }
                     }
                 }
-            }
 
-            if let nextSupIdx = nextExerciseIdxForSuperset {
-                json["currentExerciseIndex"] = nextSupIdx
-                if shouldStartRest {
-                    let nextEx = exercises[nextSupIdx]
-                    let nextCompleted = (nextEx["setsState"] as? [Bool])?.filter { $0 }.count ?? 0
-                    let endTimeMs = Double(Date().timeIntervalSince1970 * 1000) + Double(restSeconds * 1000)
-                    json["restTimer"] = [
-                        "endTime": endTimeMs,
-                        "totalSeconds": restSeconds,
-                        "nextExerciseName": nextEx["name"] as? String ?? "Exercício",
-                        "nextSetNum": nextCompleted + 1,
-                        "isPrep": false
-                    ]
-                } else {
+                if let pIdx = partnerIdx {
+                    // Intra-Bi-set transition: switch directly to partner without rest
+                    json["currentExerciseIndex"] = pIdx
                     json["restTimer"] = NSNull()
+                } else {
+                    // Round completed: look for pending warmups first, then any pending working set in the group
+                    var nextRound: (exIdx: Int, setIdx: Int)? = nil
+                    for gIdx in groupIndices {
+                        let gSets = exercises[gIdx]["setsState"] as? [Bool] ?? []
+                        for s in 0..<gSets.count where !gSets[s] && isWarmupSet(exercises[gIdx], s) {
+                            nextRound = (gIdx, s)
+                            break
+                        }
+                        if nextRound != nil { break }
+                    }
+                    if nextRound == nil {
+                        for gIdx in groupIndices {
+                            let gSets = exercises[gIdx]["setsState"] as? [Bool] ?? []
+                            if let s = gSets.firstIndex(of: false) {
+                                nextRound = (gIdx, s)
+                                break
+                            }
+                        }
+                    }
+
+                    if let nr = nextRound {
+                        json["currentExerciseIndex"] = nr.exIdx
+                        if !groupNoRest {
+                            let nextEx = exercises[nr.exIdx]
+                            let endTimeMs = Double(Date().timeIntervalSince1970 * 1000) + Double(restSeconds * 1000)
+                            json["restTimer"] = [
+                                "endTime": endTimeMs,
+                                "totalSeconds": restSeconds,
+                                "nextExerciseName": nextEx["name"] as? String ?? "Exercício",
+                                "nextSetNum": nr.setIdx + 1,
+                                "isPrep": false
+                            ]
+                        } else {
+                            json["restTimer"] = NSNull()
+                        }
+                    } else {
+                        // Whole Bi-set completed: advance outside the group
+                        let groupSet = Set(groupIndices)
+                        let lastInGroup = groupIndices.last ?? currentIndex
+                        var nextIdx: Int? = nil
+                        if lastInGroup + 1 < exercises.count {
+                            for idx in (lastInGroup + 1)..<exercises.count where !groupSet.contains(idx) {
+                                let st = exercises[idx]["setsState"] as? [Bool] ?? []
+                                if st.contains(false) { nextIdx = idx; break }
+                            }
+                        }
+                        if nextIdx == nil {
+                            for idx in 0..<exercises.count where !groupSet.contains(idx) {
+                                let st = exercises[idx]["setsState"] as? [Bool] ?? []
+                                if st.contains(false) { nextIdx = idx; break }
+                            }
+                        }
+                        if let targetIdx = nextIdx {
+                            json["currentExerciseIndex"] = targetIdx
+                            let nextExercise = exercises[targetIdx]
+                            let nextSet = (nextExercise["setsState"] as? [Bool])?.firstIndex(of: false) ?? 0
+                            let endTimeMs = Double(Date().timeIntervalSince1970 * 1000) + Double(restSeconds * 1000)
+                            json["restTimer"] = [
+                                "endTime": endTimeMs,
+                                "totalSeconds": restSeconds,
+                                "nextExerciseName": nextExercise["name"] as? String ?? "Exercício",
+                                "nextSetNum": nextSet + 1,
+                                "isPrep": false
+                            ]
+                        } else {
+                            json["restTimer"] = NSNull()
+                            sharedDefaults?.set(true, forKey: "finishWorkoutPending")
+                        }
+                    }
                 }
             } else if !isExerciseComplete {
                 let endTimeMs = Double(Date().timeIntervalSince1970 * 1000) + Double(restSeconds * 1000)
