@@ -2569,6 +2569,101 @@ class WorkoutProvider extends ChangeNotifier {
     return (idx + 1) % flatList.length;
   }
 
+  String? _plannedItemDisplayName(String item) {
+    if (item.isEmpty) return null;
+    if (item.startsWith('exercise:')) {
+      final parts = item.split(':');
+      if (parts.length >= 2) {
+        final libEx = library.where((l) => l.id == parts[1]).firstOrNull;
+        return libEx?.name;
+      }
+      return null;
+    }
+    final routineId = item.startsWith('routine:') ? item.substring(8) : item;
+    return routines.where((r) => r.id == routineId).firstOrNull?.name;
+  }
+
+  bool _isPlannedItemCompletedOnDate(String item, String dateKey) {
+    final name = _plannedItemDisplayName(item);
+    if (name == null || name.isEmpty) return false;
+    final targetLower = name.trim().toLowerCase();
+    for (final log in history) {
+      if (log.isRestDayLog) continue;
+      final dt = DateTime.tryParse(log.date);
+      if (dt == null) continue;
+      final local = dt.toLocal();
+      final logKey =
+          "${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}";
+      if (logKey != dateKey) continue;
+      final logLower = log.name.trim().toLowerCase();
+      if (logLower == targetLower ||
+          logLower == '$targetLower (avulso)' ||
+          '$logLower (avulso)' == targetLower) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  String? _latestPreviousDayCompletionInCurrentBlock(String todayKey) {
+    final items = todayPlannedItems;
+    if (items.isEmpty) return null;
+    final targetNames = items
+        .map(_plannedItemDisplayName)
+        .whereType<String>()
+        .map((n) => n.trim().toLowerCase())
+        .where((n) => n.isNotEmpty)
+        .toSet();
+    if (targetNames.isEmpty) return null;
+
+    String? latestKey;
+    for (final log in history) {
+      if (log.isRestDayLog) continue;
+      final dt = DateTime.tryParse(log.date);
+      if (dt == null) continue;
+      final local = dt.toLocal();
+      final logKey =
+          "${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}";
+      if (logKey.compareTo(todayKey) >= 0) continue;
+      if (settings.continuousListLastAdvancedDate.isNotEmpty &&
+          logKey.compareTo(settings.continuousListLastAdvancedDate) <= 0) {
+        continue;
+      }
+      final logLower = log.name.trim().toLowerCase();
+      if (targetNames.contains(logLower)) {
+        if (latestKey == null || logKey.compareTo(latestKey) > 0) {
+          latestKey = logKey;
+        }
+      }
+    }
+    return latestKey;
+  }
+
+  /// Advances the continuous list to the next block on a new calendar day when
+  /// at least one workout from the current block was completed on an earlier day
+  /// (so partially-completed 2-workout days stay visible until midnight).
+  void advancePendingContinuousBlockOnNewDay() {
+    if (settings.organizationMode != OrganizationMode.continuousList) return;
+    final flatList = flatContinuousList;
+    if (flatList.isEmpty) return;
+
+    final todayKey = _todayDateKey();
+    if (settings.continuousListLastAdvancedDate == todayKey) return;
+
+    final previousDoneKey = _latestPreviousDayCompletionInCurrentBlock(todayKey);
+    if (previousDoneKey == null) return;
+
+    final nextIdx = nextBlockStartIndex(settings.continuousListCurrentIndex);
+    settings = settings.copyWith(
+      continuousListCurrentIndex: nextIdx,
+      continuousListLastAdvancedDate: previousDoneKey,
+    );
+    _save();
+    WatchService.instance
+        .sendTodayRoutines(settings, planner, routines, streak, continuousBlocks);
+    WatchService.instance.syncWidgetData();
+  }
+
   void _advanceContinuousBlockIfNeeded() {
     if (settings.organizationMode != OrganizationMode.continuousList) return;
     final flatList = flatContinuousList;
@@ -2577,6 +2672,15 @@ class WorkoutProvider extends ChangeNotifier {
     final todayKey = _todayDateKey();
     // Avoid skipping two blocks when the user completes 2 workouts from the same block on the same day.
     if (settings.continuousListLastAdvancedDate == todayKey) return;
+
+    // Only advance immediately when ALL workouts in today's block are completed;
+    // otherwise keep today's block visible so remaining workouts don't disappear from Home.
+    final items = todayPlannedItems;
+    if (items.isNotEmpty) {
+      final allDoneToday =
+          items.every((item) => _isPlannedItemCompletedOnDate(item, todayKey));
+      if (!allDoneToday) return;
+    }
 
     final nextIdx = nextBlockStartIndex(settings.continuousListCurrentIndex);
     settings = settings.copyWith(

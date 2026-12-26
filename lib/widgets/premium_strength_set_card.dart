@@ -1396,38 +1396,7 @@ class _PremiumStrengthSetCardState extends State<PremiumStrengthSetCard> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 6),
                             ],
-                            InkWell(
-                              onTap: widget.onEditTap,
-                              borderRadius: BorderRadius.circular(10),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 9, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: (isDark ? Colors.white : Colors.black)
-                                      .withOpacity(0.05),
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: dividerColor),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.edit_outlined,
-                                        size: 13, color: mutedText),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      "Editar",
-                                      style: TextStyle(
-                                        color: mutedText,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                       ),
